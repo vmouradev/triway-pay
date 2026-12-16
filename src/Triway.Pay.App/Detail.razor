@@ -3,9 +3,14 @@
 @attribute [Authorize(Policy = AppNavigation.Payments)]
 @inject PaymentViews Views
 
-<Shell Title="Detalhes do pagamento" Description="Consulta dos dados registrados para este pagamento.">
+<Shell Title="Detalhes do pagamento">
+    <a href="/app/payments">← Voltar aos pagamentos</a>
     @if (Model is { } payment)
     {
+        <div class="detail-summary">
+            <div><div class="detail-state"><Status State="payment.State" /></div><div class="detail-id">@payment.Id</div></div>
+            <div class="detail-amount"><span>Valor</span><strong>@PaymentViews.Amount(payment.AmountMinor, payment.Currency)</strong></div>
+        </div>
         <section class="detail-panel">
             <div class="panel-heading"><div><h2>Informações do pagamento</h2></div></div>
             <dl>
@@ -32,7 +37,6 @@
     {
         <Unavailable />
     }
-    <a href="/app/payments">Voltar aos pagamentos</a>
 </Shell>
 
 @code {
