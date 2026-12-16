@@ -15,7 +15,7 @@ O Triway Pay é um projeto de portfólio. Não há cliente, dinheiro real, contr
 5. **Papéis e escopos.** Mantém-se o mapeamento atual: Viewer lê pagamentos e conciliação, sem razão; Operator lê o razão e escreve conciliação; Admin soma webhooks e outbox. `reconciliation:decide` não é concedido a nenhum papel de usuário e permanece para credenciais de API explícitas.
 6. **Contabilidade.** O plano de contas e a política de lançamento de estorno são didáticos, sem validação contábil. Não servem para escrituração real.
 7. **Fora de escopo.** Precificação e cobrança (spec 012), aprovador autenticado e KMS (spec 009), OIDC e MFA, rate limit geral, implantação e observabilidade de produção.
-8. **Código legado.** Os projetos `PaymentGateway.*` permanecem, descritos como legado no README. A remoção exige tarefa própria.
+8. **Código legado.** Os projetos `PaymentGateway.*` (esqueleto herdado da versão inicial, fora do Triway Pay) foram removidos na limpeza de portfólio, junto com o pacote de escopo `.zip` e o documento de estado de 2026-12-14, ambos preservados no histórico do Git.
 9. **Ratificação e autoridade.** ADRs 007 a 026 foram aceitos como referência do portfólio, com o status original preservado como histórico em cada arquivo, e a constituição foi ratificada. O princípio VIII da constituição ganhou exceção explícita: neste projeto, agentes podem decidir políticas financeiras e de segurança, registradas em ADR, sem validade para uso real.
 
 ## Consequências

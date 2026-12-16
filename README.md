@@ -6,7 +6,7 @@ Gateway de pagamentos API-first em .NET 10, desenvolvido como **projeto de portf
 
 ## O que existe hoje
 
-Monólito modular (ADR-001) com portas e adaptadores (ADR-006), PostgreSQL 17 e testes automatizados em 15 projetos (unitários, contrato, arquitetura e integração com Testcontainers).
+Monólito modular (ADR-001) com portas e adaptadores (ADR-006), PostgreSQL 17 e testes automatizados em 16 projetos (unitários, contrato, arquitetura e integração com Testcontainers).
 
 | Módulo | Estado |
 |---|---|
@@ -22,11 +22,13 @@ Monólito modular (ADR-001) com portas e adaptadores (ADR-006), PostgreSQL 17 e 
 
 ## O que não existe
 
-PSP real, pagamento com cartão (nenhum PAN é armazenado), checkout hospedado de produção, cobrança e planos comerciais, KMS de produção, OIDC/MFA, implantação e observabilidade de produção (sem RabbitMQ, Redis, Prometheus ou Grafana). Os projetos `PaymentGateway.*` são código legado da versão inicial do repositório (domínio de Pix e esqueletos), fora do Triway Pay e mantidos por história.
+PSP real, pagamento com cartão (nenhum PAN é armazenado), checkout hospedado de produção, cobrança e planos comerciais, KMS de produção, OIDC/MFA, implantação e observabilidade de produção (sem RabbitMQ, Redis, Prometheus ou Grafana).
 
 ## Como executar localmente
 
 Pré-requisitos: .NET 10 SDK e Docker. Passo a passo em [docs/operations/01-executar-localmente.md](docs/operations/01-executar-localmente.md) e [docs/operations/04-app-local.md](docs/operations/04-app-local.md).
+
+Para subir toda a stack (PostgreSQL, Host e PSP local) em contêineres com um comando, use `scripts/lab-compose.ps1` ([guia](docs/operations/07-stack-docker-local.md)). É uma imagem de laboratório, não de produção: o Host roda em Development de propósito e recusa iniciar em Production (ADR-032, ADR-034).
 
 ```bash
 DOTNET_PROCESSOR_COUNT=2 dotnet test Triway.Pay.sln -m:1
@@ -41,3 +43,7 @@ Veja [docs/operations/06-laboratorio-local.md](docs/operations/06-laboratorio-lo
 ## Documentação
 
 [docs/README.md](docs/README.md): visão, PRD, arquitetura, segurança, ADRs, specs e backlog. O código segue [AGENTS.md](AGENTS.md) e a [constituição](.specify/memory/constitution.md). A referência da API está em [docs/api/openapi.json](docs/api/openapi.json).
+
+## Licença
+
+[MIT](LICENSE). Isto não é uma garantia de adequação para produção: leia o aviso de veracidade no início deste arquivo.

@@ -4,7 +4,7 @@ Ambientes: local (Compose, fake PSP, dados sintéticos), CI efêmero, staging (c
 
 ## Topologia candidata
 
-API e portal atrás de load balancer; PostgreSQL gerenciado com backups/PITR; workers separados; RabbitMQ gerenciado ou operação revisada; Redis opcional; object storage criptografado; KMS e testemunha em conta distinta; OpenTelemetry collector, Prometheus/Grafana ou serviço equivalente; IA em rede/identidade separada. AWS é candidata, não compromisso; avaliar região, custo, DPA e disponibilidade. Terraform após arquitetura validada. Kubernetes não é requisito inicial.
+API e app atrás de load balancer; PostgreSQL gerenciado com backups/PITR; workers separados; RabbitMQ gerenciado ou operação revisada; Redis opcional; object storage criptografado; KMS e testemunha em conta distinta; OpenTelemetry collector, Prometheus/Grafana ou serviço equivalente; IA em rede/identidade separada. AWS é candidata, não compromisso; avaliar região, custo, DPA e disponibilidade. Terraform após arquitetura validada. Kubernetes não é requisito inicial.
 
 ## Pipeline
 

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Triway.Pay.Modules.Payments.Tests;
 
-// Achados da revisão de B03 (agy): entradas inválidas devem falhar fechado.
+// Achados da revisão de B03: entradas inválidas devem falhar fechado.
 public class DomainHardeningTests
 {
     private static readonly Guid Tenant = Guid.Parse("9c977a9b-a653-4ff6-b13b-bc7869932184");

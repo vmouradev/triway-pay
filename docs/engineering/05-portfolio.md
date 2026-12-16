@@ -1,12 +1,12 @@
 # Matriz de competências e evidências profissionais
 
-Base: currículo fornecido por Victor Moura (13/12/2026). Não incluir dados pessoais no repositório público. A matriz é potencial de demonstração, não certificação; só marcar comprovado quando código e teste forem executados e explicados pelo autor.
+Base: experiência profissional do autor. Não incluir dados pessoais no repositório público. A matriz é potencial de demonstração, não certificação; só marcar comprovado quando código e teste forem executados e explicados pelo autor.
 
 | Conhecimento declarado | Aplicação | Evidência | Prioridade |
 |---|---|---|---|
 | C#, .NET 10 | API e domínio | fluxo pagamento e testes | P0 |
 | DDD, Clean Architecture, OO/SOLID | agregados, fronteiras e dependências | ADR, testes de invariantes/arquitetura | P0 |
-| Blazor WebAssembly, HTML/CSS | portal responsivo | e2e, acessibilidade | P0 |
+| Blazor WebAssembly, HTML/CSS | app responsivo | e2e, acessibilidade | P0 |
 | REST, JSON-RPC | API e integração ERP | OpenAPI, contrato legado | P0/P2 |
 | PostgreSQL | transações e ledger | constraints, concorrência | P0 |
 | RabbitMQ, Redis | eventos e cache/limites | replay, métricas, autoridade persistente | P0/P1 |
