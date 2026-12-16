@@ -3,7 +3,7 @@
 @attribute [Authorize(Policy = AppNavigation.Payments)]
 @inject PaymentViews Views
 
-<Shell Title="Visão geral" Description="Os valores são do ambiente atual." OverviewCurrent="true">
+<Shell Title="Visão geral" OverviewCurrent="true">
     @if (Model is null)
     {
         <Unavailable />
@@ -34,7 +34,7 @@
                 }
             </section>
             <div class="table" tabindex="0" role="region" aria-label="Resumo de pagamentos">
-                <table>
+                <table class="state-table">
                     <caption>Pagamentos por estado</caption>
                     <thead>
                         <tr><th scope="col">Estado</th><th scope="col">Quantidade</th></tr>
@@ -46,12 +46,12 @@
                                 <th scope="row">
                                     @if (state is PaymentState.Pending or PaymentState.Unknown)
                                     {
-                                        <a href="/app/payments?state=@state">@PaymentViews.Label(state)</a>
+                                        <span class="overview-state"><a href="/app/payments?state=@state"><Badge Variant="@PaymentViews.Tone(state)">@PaymentViews.Label(state)</Badge></a><span class="overview-bar" aria-hidden="true" style="--row-share: @(((double)count / Math.Max(1, Model.Counts.Values.Sum())).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))"></span></span>
                                         <small class="uncertain">Requer atenção</small>
                                     }
                                     else
                                     {
-                                        @PaymentViews.Label(state)
+                                        <span class="overview-state"><Badge Variant="@PaymentViews.Tone(state)">@PaymentViews.Label(state)</Badge><span class="overview-bar" aria-hidden="true" style="--row-share: @(((double)count / Math.Max(1, Model.Counts.Values.Sum())).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))"></span></span>
                                     }
                                 </th>
                                 <td>@count</td>
