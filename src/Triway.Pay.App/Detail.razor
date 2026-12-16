@@ -3,10 +3,11 @@
 @attribute [Authorize(Policy = AppNavigation.Payments)]
 @inject PaymentViews Views
 
-<Shell Title="Detalhes do pagamento">
+<Shell Title="Detalhes do pagamento" Description="Consulta dos dados registrados para este pagamento.">
     @if (Model is { } payment)
     {
-        <section>
+        <section class="detail-panel">
+            <div class="panel-heading"><div><h2>Informações do pagamento</h2><p>Dados disponíveis para consulta.</p></div></div>
             <dl>
                 <dt>Identificador</dt><dd>@payment.Id</dd>
                 <dt>Estado</dt><dd><Status State="payment.State" /></dd>

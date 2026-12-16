@@ -4,13 +4,14 @@
 @attribute [Authorize(Policy = AppNavigation.Ledger)]
 @inject LedgerViews Views
 
-<Shell Title="Detalhes do lançamento">
+<Shell Title="Detalhes do lançamento" Description="Rastreabilidade do lançamento e das partidas registradas.">
     @if (Model is { } detail)
     {
         var journal = detail.Journal;
         var debit = detail.DebitMinor;
         var credit = detail.CreditMinor;
-        <section>
+        <section class="detail-panel">
+            <div class="panel-heading"><div><h2>Informações do lançamento</h2><p>Identificação e conferência dos valores registrados.</p></div></div>
             <dl>
                 <dt>Identificador</dt><dd>@journal.Id</dd>
                 <dt>Data</dt><dd>@AppViews.Date(journal.PostedAt)</dd>

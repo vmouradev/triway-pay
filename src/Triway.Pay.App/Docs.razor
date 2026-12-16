@@ -2,16 +2,22 @@
 @attribute [Authorize(Policy = AppNavigation.User)]
 @inject DocsViews Views
 
-<Shell Title="Documentação da API" DocsCurrent="true">
+<Shell Title="Documentação da API" Description="Uma referência das operações e escopos da integração." DocsCurrent="true">
     @if (Model is null)
     {
         <Unavailable />
     }
     else
     {
-        <p>@Model.Title · Contrato @Model.Version</p>
-        <a href="/app/docs/openapi.json">Baixar contrato OpenAPI (JSON)</a>
-        <div class="table" tabindex="0" role="region" aria-label="Operações da API">
+        <section class="docs-intro">
+            <span class="docs-icon"><Icon Name="docs" Size="24" /></span>
+            <div><h2>@Model.Title</h2><p>Operações, métodos HTTP e escopos exigidos pelo contrato publicado.</p></div>
+            <span class="api-version">Contrato @Model.Version</span>
+        </section>
+        <p class="docs-download"><a href="/app/docs/openapi.json">Baixar contrato OpenAPI (JSON)</a></p>
+        <div class="panel">
+        <div class="panel-heading"><div><h2>Operações</h2><p>Rotas disponíveis e escopos de acesso.</p></div></div>
+        <div class="table table-in-panel" tabindex="0" role="region" aria-label="Operações da API">
             <table>
                 <caption>Operações por caminho e método</caption>
                 <thead>
@@ -29,6 +35,7 @@
                     }
                 </tbody>
             </table>
+        </div>
         </div>
     }
 </Shell>

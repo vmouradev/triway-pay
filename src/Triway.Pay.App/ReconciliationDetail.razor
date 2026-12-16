@@ -3,11 +3,12 @@
 @attribute [Authorize(Policy = AppNavigation.Reconciliation)]
 @inject ReconciliationViews Views
 
-<Shell Title="Detalhes do caso de conciliação">
+<Shell Title="Detalhes do caso de conciliação" Description="Consulte os dados e as linhas associadas ao caso.">
     <ReconciliationNotice />
     @if (Model is { } review)
     {
-        <section>
+        <section class="detail-panel">
+            <div class="panel-heading"><div><h2>Informações da conciliação</h2><p>Dados disponíveis para análise do caso.</p></div></div>
             <dl>
                 <dt>Identificador</dt><dd>@Id</dd>
                 <dt>Referência</dt><dd>@review.Case.Reference</dd>

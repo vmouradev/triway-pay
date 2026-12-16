@@ -17,9 +17,8 @@
         }
         else
         {
-            <section>
-                <h2>Pagamentos no estado Capturado, por moeda</h2>
-                <p>Não inclui pagamentos estornados ou estornados em parte.</p>
+            <section class="feature-panel">
+                <div class="panel-heading"><div><h2>Pagamentos no estado Capturado, por moeda</h2><p>Não inclui pagamentos estornados ou estornados em parte.</p></div></div>
                 @if (Model.CapturedMinor.Count == 0)
                 {
                     <p>Nenhum pagamento no estado Capturado.</p>
