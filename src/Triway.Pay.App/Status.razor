@@ -1,15 +1,15 @@
 @switch (State)
 {
     case PaymentState.Unknown:
-        <strong class="uncertain"><span aria-hidden="true">⚠</span> Resultado incerto</strong>
+        <Badge Variant="@PaymentViews.Tone(State)"><span aria-hidden="true">⚠</span> Resultado incerto</Badge>
         <small>Aguardando confirmação do provedor. Por segurança, não repita a cobrança.</small>
         break;
     case PaymentState.Pending:
-        <strong class="pending"><span aria-hidden="true">◷</span> Pendente</strong>
+        <Badge Variant="@PaymentViews.Tone(State)"><span aria-hidden="true">◷</span> Pendente</Badge>
         <small>O pagamento ainda aguarda conclusão.</small>
         break;
     default:
-        @PaymentViews.Label(State)
+        <Badge Variant="@PaymentViews.Tone(State)">@PaymentViews.Label(State)</Badge>
         break;
 }
 

@@ -1,0 +1,14 @@
+<div class="alert alert-@Variant" role="note">
+    @if (Title is not null)
+    {
+        <strong>@Title</strong>
+    }
+    <span>@ChildContent</span>
+</div>
+
+@code {
+    /// <summary>info, warning ou destructive.</summary>
+    [Parameter] public string Variant { get; set; } = "info";
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
