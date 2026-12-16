@@ -1,0 +1,9 @@
+<section role="alert">
+    <h2>Consulta indisponível</h2>
+    <p>Tente novamente em alguns instantes. Se o problema continuar, informe a referência ao suporte.</p>
+    Referência: @Http.TraceIdentifier
+</section>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+}

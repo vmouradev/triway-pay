@@ -1,0 +1,14 @@
+@if (Endpoint.Enabled)
+{
+    <strong>ATIVO</strong>
+}
+else
+{
+    <strong class="uncertain">DESATIVADO</strong>
+    <small>@Endpoint.DisabledAt</small>
+    <small>@Endpoint.Reason</small>
+}
+
+@code {
+    [Parameter, EditorRequired] public EndpointView Endpoint { get; set; } = default!;
+}

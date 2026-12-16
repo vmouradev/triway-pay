@@ -1,0 +1,51 @@
+@page "/app/ledger"
+@using Triway.Pay.Modules.Ledger.Application
+@attribute [Authorize(Policy = AppNavigation.Ledger)]
+@inject LedgerViews Views
+
+<Shell Title="Lançamentos contábeis" LedgerCurrent="true">
+    @if (Model is null)
+    {
+        <Unavailable />
+    }
+    else if (Model.Page is null)
+    {
+        <section role="alert">Página inválida ou expirada. <a href="/app/ledger">Recomeçar consulta</a></section>
+    }
+    else if (Model.Page.Items.Count == 0)
+    {
+        <section>Nenhum lançamento encontrado.</section>
+    }
+    else
+    {
+        <div class="table" tabindex="0" role="region" aria-label="Tabela de lançamentos">
+            <table>
+                <caption>Lançamentos do mais recente ao mais antigo</caption>
+                <thead>
+                    <tr><th scope="col">Lançamento</th><th scope="col">Data</th><th scope="col">Moeda</th><th scope="col">Estorno de</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Page.Items)
+                    {
+                        <tr>
+                            <td><a href="/app/ledger/@item.Id">@item.Id</a></td>
+                            <td>@AppViews.Date(item.PostedAt)</td>
+                            <td>@item.Currency</td>
+                            <td>@(item.ReversesJournalId?.ToString() ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Page.NextCursor is { } cursor)
+        {
+            <a rel="next" href="/app/ledger?cursor=@cursor">Próxima página →</a>
+        }
+    }
+</Shell>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private JournalListResult? Model;
+    protected override async Task OnInitializedAsync() => Model = await Views.ListAsync(Http);
+}

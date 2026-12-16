@@ -1,0 +1,3468 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Triway Pay API",
+    "version": "v1",
+    "description": "Contrato HTTP de MapTriwayPayApi. Não validado contra PSP real. O tenant do chamador é determinado pela credencial autenticada."
+  },
+  "security": [
+    {
+      "TriwayBearer": []
+    }
+  ],
+  "x-development-paths": {
+    "/v1/psp/webhooks/localpsp": {
+      "post": {
+        "summary": "Aviso do simulador para reconsulta, exclusivo do Host em Development com LocalPsp, App:LocalDev=true e segredo de pelo menos 32 caracteres",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Local-Signature",
+            "in": "header",
+            "required": true,
+            "description": "t=<unix>,v1=<hex HMAC-SHA256 de t + ponto + corpo bruto>. Tolerância de 300 segundos.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "x-max-bytes": 4096,
+                "additionalProperties": false,
+                "required": ["eventId", "type", "accountId", "externalReference"],
+                "properties": {
+                  "eventId": { "type": "string", "format": "uuid" },
+                  "type": { "const": "payment.updated" },
+                  "accountId": { "type": "string", "pattern": "^[a-fA-F0-9]{32}$" },
+                  "externalReference": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "204": { "description": "Recebido, duplicado ou ignorado. Sem confirmação de estado." },
+          "400": { "description": "Evento inválido" },
+          "401": { "description": "Assinatura ou horário inválido" },
+          "413": { "description": "Mais de 4096 bytes" },
+          "503": { "description": "Falha no recebimento ou na reconsulta. Reenvie o mesmo evento." }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v1/ledger/journals": {
+      "get": {
+        "summary": "Listar lançamentos do tenant por data de contabilização e ID decrescentes",
+        "description": "O cursor exclusivo vale apenas para o tenant e a instância que o emitiu. Reinicie a consulta após troca ou reinício da instância. Novos lançamentos podem ficar em páginas já percorridas.",
+        "x-required-scope": "ledger:read",
+        "parameters": [
+          { "$ref": "#/components/parameters/Correlation" },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+          },
+          { "$ref": "#/components/parameters/Cursor" }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Página de lançamentos. nextCursor nulo indica o fim.",
+            "headers": {
+              "X-Correlation-Id": { "$ref": "#/components/headers/Correlation" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JournalPage" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/v1/ledger/journals/{journalId}": {
+      "get": {
+        "summary": "Consultar lançamento com débitos e créditos",
+        "description": "Um ID ausente ou de outro tenant produz a mesma resposta 404.",
+        "x-required-scope": "ledger:read",
+        "parameters": [
+          { "$ref": "#/components/parameters/Correlation" },
+          {
+            "name": "journalId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Lançamento com valores inteiros em unidades mínimas da moeda.",
+            "headers": {
+              "X-Correlation-Id": { "$ref": "#/components/headers/Correlation" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JournalDetail" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/v1/payments": {
+      "get": {
+        "summary": "Listar pagamentos do tenant por data de criação e ID decrescentes",
+        "x-required-scope": "payments:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Nome de PaymentState, sem distinção de maiúsculas e minúsculas.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "created",
+                "processing",
+                "pending",
+                "authorized",
+                "captured",
+                "declined",
+                "unknown",
+                "expired",
+                "cancelled",
+                "partiallyRefunded",
+                "refunded"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Página de pagamentos. unknown indica resultado incerto e pending indica pagamento pendente. O cursor perde validade ao reiniciar a instância e só vale na instância que o emitiu (a chave de assinatura é efêmera; com várias instâncias seria preciso uma chave compartilhada). Itens criados durante a paginação podem não aparecer nas páginas já percorridas: a listagem é eventualmente consistente para itens novos.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "post": {
+        "summary": "Criar pagamento Pix",
+        "x-required-scope": "payments:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/Idempotency"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "JSON de até 16 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePayment"
+              },
+              "example": {
+                "amountMinor": 50000,
+                "currency": "BRL",
+                "method": "pix",
+                "merchantReference": "pedido-exemplo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "202": {
+            "description": "Ordem aceita para processamento. A aceitação não confirma captura.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "state": "created",
+                  "amountMinor": 50000,
+                  "currency": "BRL",
+                  "statusUrl": "/v1/payments/00000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "description": "Pagamento rejeitado pela política.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/payments/{id}": {
+      "get": {
+        "summary": "Consultar pagamento",
+        "x-required-scope": "payments:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Estado atual da ordem.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "state": "created",
+                  "amountMinor": 50000,
+                  "currency": "BRL",
+                  "statusUrl": "/v1/payments/00000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/payments/{id}/refunds": {
+      "post": {
+        "summary": "Solicitar estorno do pagamento",
+        "x-required-scope": "refunds:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/Idempotency"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "JSON de até 16 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRefund"
+              },
+              "example": {
+                "amountMinor": 50000,
+                "currency": "BRL"
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "202": {
+            "description": "Pedido de estorno aceito.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refund"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000002",
+                  "state": "requested"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "description": "Pagamento inelegível, referência de captura indisponível ou saldo insuficiente.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/refunds/{id}": {
+      "get": {
+        "summary": "Consultar estorno",
+        "x-required-scope": "payments:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Estado atual do estorno.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refund"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000002",
+                  "state": "requested"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/ops/tenants/{tenantId}/outbox/dead": {
+      "get": {
+        "summary": "Listar eventos em quarentena",
+        "description": "Exige Operations:PlatformTenantId configurado com GUID canônico não vazio. Caso contrário, retorna 404 antes da autenticação. Use credencial exclusiva da plataforma (ADR-012).",
+        "x-required-scope": "ops:outbox:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/tenantId"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Eventos por deadAt decrescente e id crescente.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeadPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000001",
+                      "eventType": "PaymentCaptured",
+                      "attempts": 5,
+                      "lastErrorType": "TimeoutException",
+                      "deadAt": "2026-01-01T12:00:00Z",
+                      "createdAt": "2026-01-01T11:00:00Z",
+                      "replayCount": 0
+                    }
+                  ],
+                  "nextCursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "Operações desabilitadas ou tenant ausente.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/ops/tenants/{tenantId}/outbox/{eventId}/replay": {
+      "post": {
+        "summary": "Reagendar evento em quarentena",
+        "description": "Exige Operations:PlatformTenantId configurado com GUID canônico não vazio. Caso contrário, retorna 404 antes da autenticação. Use credencial exclusiva da plataforma (ADR-012).",
+        "x-required-scope": "ops:outbox:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/tenantId"
+          },
+          {
+            "$ref": "#/components/parameters/eventId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Até 16 KiB. Apenas reason, com grafia exata e sem duplicatas.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Replay"
+              },
+              "example": {
+                "reason": "Destino restabelecido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "202": {
+            "description": "Evento reagendado.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayAccepted"
+                },
+                "example": {
+                  "tenantId": "00000000-0000-4000-8000-000000000002",
+                  "eventId": "00000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "Operações desabilitadas, tenant ou evento ausente, evento de outro tenant ou fora da quarentena.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Limite de cinco replays atingido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/webhook-endpoints": {
+      "post": {
+        "summary": "Cadastrar destino de webhook",
+        "x-required-scope": "webhooks:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Até 16 KiB. Campos desconhecidos ou duplicados são rejeitados.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEndpoint"
+              },
+              "example": {
+                "url": "https://example.org/webhook",
+                "eventTypes": [
+                  "PaymentCaptured"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "201": {
+            "description": "Destino criado com o segredo inicial.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "required": true
+              },
+              "Pragma": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-cache"
+                },
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointCreated"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "url": "https://example.org/webhook",
+                  "eventTypes": [
+                    "PaymentCaptured"
+                  ],
+                  "enabled": true,
+                  "secret": {
+                    "keyId": "00000000000040008000000000000001",
+                    "value": "whsec_EXEMPLO"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "description": "Limite de segredos atingido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "description": "Limite de 20 destinos por tenant atingido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "get": {
+        "summary": "Listar destinos de webhook",
+        "x-required-scope": "webhooks:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Destinos do tenant.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoints"
+                },
+                "example": [
+                  {
+                    "id": "00000000-0000-4000-8000-000000000001",
+                    "url": "https://example.org/webhook",
+                    "eventTypes": [
+                      "PaymentCaptured"
+                    ],
+                    "enabled": true,
+                    "disabledAt": null,
+                    "disabledReason": null
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/webhook-endpoints/{id}": {
+      "get": {
+        "summary": "Consultar destino de webhook",
+        "x-required-scope": "webhooks:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Configuração do destino.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "url": "https://example.org/webhook",
+                  "eventTypes": [
+                    "PaymentCaptured"
+                  ],
+                  "enabled": true,
+                  "disabledAt": null,
+                  "disabledReason": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/webhook-endpoints/{id}/enable": {
+      "post": {
+        "summary": "Reativar destino de webhook",
+        "x-required-scope": "webhooks:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Destino habilitado.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "url": "https://example.org/webhook",
+                  "eventTypes": [
+                    "PaymentCaptured"
+                  ],
+                  "enabled": true,
+                  "disabledAt": null,
+                  "disabledReason": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/webhook-endpoints/{id}/secrets": {
+      "post": {
+        "summary": "Rotacionar segredo de webhook",
+        "x-required-scope": "webhooks:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "201": {
+            "description": "Novo segredo emitido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "required": true
+              },
+              "Pragma": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-cache"
+                },
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rotation"
+                },
+                "example": {
+                  "secret": {
+                    "keyId": "00000000000040008000000000000001",
+                    "value": "whsec_EXEMPLO"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "description": "Limite de segredos atingido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/webhook-endpoints/{id}/secrets/{keyId}": {
+      "delete": {
+        "summary": "Retirar segredo de webhook",
+        "x-required-scope": "webhooks:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/keyId"
+          },
+          {
+            "$ref": "#/components/parameters/Immediate"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "204": {
+            "description": "Segredo retirado, sem corpo.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "Destino ou chave não encontrado, ou chave expirada.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A chave ainda é a atual ou a retirada padrão foi solicitada antes de 24 horas da substituição.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/webhook-endpoints/{id}/deliveries": {
+      "get": {
+        "summary": "Listar entregas de webhook",
+        "x-required-scope": "webhooks:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Página de entregas do destino.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "00000000-0000-4000-8000-000000000002",
+                      "eventId": "00000000-0000-4000-8000-000000000001",
+                      "state": "Pending",
+                      "attempts": 0,
+                      "nextAttemptAt": "2026-01-01T12:00:00Z",
+                      "lastResult": null,
+                      "redeliveryCount": 1,
+                      "createdAt": "2026-01-01T11:00:00Z",
+                      "updatedAt": "2026-01-01T12:00:00Z"
+                    }
+                  ],
+                  "nextCursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/webhook-endpoints/{id}/deliveries/{deliveryId}/redeliver": {
+      "post": {
+        "summary": "Reagendar entrega de webhook",
+        "x-required-scope": "webhooks:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/deliveryId"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "202": {
+            "description": "Entrega pendente de novo envio.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivery"
+                },
+                "example": {
+                  "id": "00000000-0000-4000-8000-000000000002",
+                  "eventId": "00000000-0000-4000-8000-000000000001",
+                  "state": "Pending",
+                  "attempts": 0,
+                  "nextAttemptAt": "2026-01-01T12:00:00Z",
+                  "lastResult": null,
+                  "redeliveryCount": 1,
+                  "createdAt": "2026-01-01T11:00:00Z",
+                  "updatedAt": "2026-01-01T12:00:00Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "description": "Entrega pendente, limite de 10 reenvios atingido ou destino desabilitado.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/audit/proofs/{eventId}": {
+      "get": {
+        "summary": "Obter prova de inclusão de um evento de auditoria",
+        "description": "Somente leitura. O tenant vem da identidade autenticada. A prova é contra o último checkpoint assinado e deve ser verificada offline com a chave pública do keyId. 404 vale para evento inexistente ou de outro tenant. Sem cache compartilhado (Cache-Control: no-store). A chave pública não é servida por esta rota. leafIndex, size e eventsBehind são posições no log global (não por tenant).",
+        "x-required-scope": "audit:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Prova de inclusão contra o último checkpoint assinado.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditProof"
+                },
+                "example": {
+                  "formatVersion": 1,
+                  "eventId": "00000000-0000-4000-8000-000000000001",
+                  "leafIndex": 0,
+                  "event": "e30=",
+                  "proof": {
+                    "kind": "inclusion",
+                    "position": 0,
+                    "size": 1,
+                    "nodes": []
+                  },
+                  "checkpoint": {
+                    "logId": "example-log",
+                    "size": 1,
+                    "root": "hex-sha256-64-caracteres",
+                    "time": "2026-01-01T00:00:00Z",
+                    "formatVersion": 1,
+                    "algorithm": "ECDSA-P256-SHA256-P1363",
+                    "keyId": "example-key",
+                    "signature": "AAAA"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "description": "O evento existe, mas nenhum checkpoint assinado o cobre ainda.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditProofPending"
+                },
+                "example": {
+                  "eventsBehind": 1,
+                  "lastCheckpointAt": null
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "501": {
+            "description": "A auditoria não está habilitada neste ambiente.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            }
+          },
+          "503": {
+            "description": "O log é maior do que esta instância consegue reconstruir; as provas ficam indisponíveis até haver subárvores persistidas.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reconciliation/imports": {
+      "post": {
+        "summary": "Importar extrato sintético CSV v1",
+        "description": "UTF-8 sem BOM, até 1.048.576 bytes e 10.000 linhas de dados. SHA-256 dos bytes por tenant substitui Idempotency-Key. Reenvio idêntico retorna o recibo original, sem nova consulta nem novos limites. As linhas são conciliadas com os pagamentos capturados do próprio tenant (provedor e período do extrato; ADR 031): casadas não geram caso, as demais vão à revisão. Período de até 93 dias e até 10.000 candidatos.",
+        "x-required-scope": "reconciliation:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string",
+                "maxLength": 1048576
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "202": {
+            "description": "Importação persistida ou repetida.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "CSV inválido. Categoria e linha física sem conteúdo.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "description": "ByteLimit acima de 1 MiB.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nada é gravado. Códigos: PeriodTooLong (período do extrato acima de 93 dias, inclusive as pontas) e CandidateLimit (mais de 10.000 pagamentos capturados do provedor no período).",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ExpectedCsv exige text/csv em UTF-8.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/reconciliation/cases": {
+      "get": {
+        "summary": "Listar casos do tenant por UUID crescente",
+        "description": "Cursor exclusivo assinado por instância, tenant e filtro. A lista pode mudar entre páginas.",
+        "x-required-scope": "reconciliation:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "InReview",
+                "Resolved"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Página de casos. Valores de ajuste apenas informativos.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidQuery para estado, limite ou cursor inválido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/reconciliation/cases/export": {
+      "get": {
+        "summary": "Exportar casos do tenant em CSV por UUID crescente",
+        "description": "UTF-8 com CRLF e cabeçalho id,state,currency,amountMinor,statementId,reference. Ajuste inteiro em unidades mínimas, com valor e moeda vazios quando ausentes. Até 10.000 casos, com X-Export-Truncated: true somente se houver mais. Textos iniciados por =, +, -, @, tabulação, CR ou LF recebem apóstrofo. A lista pode mudar durante a leitura.",
+        "x-required-scope": "reconciliation:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "InReview",
+                "Resolved"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo CSV de casos de conciliação.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=reconciliation-cases.csv"
+                }
+              },
+              "X-Export-Truncated": {
+                "description": "Presente apenas quando há casos excedentes.",
+                "schema": {
+                  "type": "boolean",
+                  "const": true
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidQuery para estado inválido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "description": "Limite geral de requisições ou ExportConcurrencyLimit quando o tenant atinge o limite de exportações simultâneas.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "description": "Espera em segundos antes de tentar novamente.",
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/reconciliation/cases/{id}/decisions": {
+      "post": {
+        "summary": "Resolver caso uma única vez; a aprovação lança o ajuste no razão",
+        "description": "JSON estrito até 16 KiB. Repetição pelo mesmo cliente com a mesma decisão e dados retorna sucesso e não duplica o lançamento. Importador pode rejeitar, mas não aprovar. Aprovado grava, na mesma transação da decisão, um lançamento interno balanceado (amountMinor positivo: débito em PspReceivable e crédito em ReconciliationAdjustment; negativo: o inverso, pelo valor absoluto; o sinal é informado pelo operador e não é verificado contra o razão). Rejeitado não lança. Nenhum dinheiro real é movido e nenhum PSP é chamado. O valor absoluto do ajuste é limitado por Reconciliation:Adjustment:MaxMinor (padrão 10000 unidades mínimas); acima do limite a decisão é recusada com 422 e a escalada ocorre fora do sistema. O valor absoluto também não pode exceder o da linha de extrato (soma das linhas do caso na moeda), e a moeda deve ser a das contas do razão do tenant; do contrário a resposta é 422 e o caso segue decidível (pode ser rejeitado). A verificação do limite, da moeda e da linha vale só para uma decisão nova: reenviar uma decisão idêntica já resolvida devolve sucesso mesmo que o limite tenha sido reduzido depois. A mesma linha de extrato (tenant, provedor, referência, moeda e valor da linha) não pode ser ajustada duas vezes, mesmo reapresentada em outro extrato.",
+        "x-required-scope": "reconciliation:decide",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Caso resolvido.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedCase"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON ou decisão inválida.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Sem autorização, tenant suspenso ou SelfApproval.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "description": "AlreadyResolved para decisão conflitante, ou LineAlreadyAdjusted quando a mesma linha de extrato já foi ajustada por outro caso. Nesse segundo caso a decisão não é gravada e o caso continua em revisão.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "description": "Nada é gravado e o caso segue em revisão. Códigos: AdjustmentOverLimit (valor absoluto acima do limite configurado), AdjustmentCurrencyMismatch (moeda diferente da do razão do tenant ou não suportada), AdjustmentAboveLineAmount (valor absoluto acima do da linha) e AdjustmentLineAmountOutOfRange (soma da linha fora do intervalo de int64).",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/credentials": {
+      "post": {
+        "summary": "Emitir credencial de API",
+        "description": "Emite uma credencial nova para o tenant do chamador (o tenant vem da identidade autenticada; um campo tenantId no corpo é rejeitado). Os escopos pedidos devem ser um subconjunto dos escopos do chamador, conhecidos e sem prefixo ops:. credentials:manage só pode ser delegado porque o chamador já o possui. Sem Idempotency-Key: repetir o pedido cria outra credencial. Limite de credenciais ativas por tenant: 20 por padrão (Credentials:MaxActivePerTenant, de 1 a 1000); acima disso, 422 sem efeito. O token aparece uma única vez, nunca em log, erro ou auditoria. A ação é auditada com o cliente autenticado como autor.",
+        "x-required-scope": "credentials:manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Até 16 KiB. Campos desconhecidos ou duplicados são rejeitados.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scopes"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "scopes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "scopes": [
+                  "payments:read"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "201": {
+            "description": "Credencial emitida. O token só existe nesta resposta.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "required": true
+              },
+              "Pragma": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-cache"
+                },
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "clientId",
+                    "token",
+                    "scopes"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "clientId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "Credencial em texto claro. Exibida somente nesta resposta e nunca recuperável depois. Guarde-a em cofre de segredos."
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "clientId": "00000000-0000-4000-8000-000000000002",
+                  "token": "tpk_EXEMPLO",
+                  "scopes": [
+                    "payments:read"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "description": "Escopos inválidos, desconhecidos, de operação ou que o chamador não possui, ou limite de credenciais ativas do tenant atingido. Sem efeito.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/credentials/{clientId}/rotate": {
+      "post": {
+        "summary": "Rotacionar credencial de API",
+        "description": "Cria uma credencial nova com os mesmos escopos da original e agenda a revogação da original ao fim da janela de graça (graceHours, de 0 a 168, padrão 24; sem corpo usa o padrão). A original continua válida até o fim da janela. Só rotaciona credencial cujos escopos o chamador possui (e sem ops:); credencial inexistente, de outro tenant ou com escopos que o chamador não tem respondem 404 idêntico. A rotação respeita o limite de credenciais ativas do tenant (422 sem efeito se a antiga permanecer ativa e o limite já foi atingido; com graceHours 0 o total não aumenta). Qualquer corpo enviado é validado. Não há expiração automática de credenciais.",
+        "x-required-scope": "credentials:manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador da credencial de API (clientId) do próprio tenant.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Opcional. Até 16 KiB. Campos desconhecidos são rejeitados.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "graceHours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 168,
+                    "default": 24
+                  }
+                }
+              },
+              "example": {
+                "graceHours": 24
+              }
+            }
+          }
+        },
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "200": {
+            "description": "Credencial rotacionada. O token novo só existe nesta resposta.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "required": true
+              },
+              "Pragma": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-cache"
+                },
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "clientId",
+                    "token",
+                    "scopes",
+                    "previousClientId",
+                    "graceHours"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "clientId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "Credencial em texto claro. Exibida somente nesta resposta e nunca recuperável depois. Guarde-a em cofre de segredos."
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "previousClientId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "graceHours": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 168
+                    }
+                  }
+                },
+                "example": {
+                  "clientId": "00000000-0000-4000-8000-000000000003",
+                  "token": "tpk_EXEMPLO",
+                  "scopes": [
+                    "payments:read"
+                  ],
+                  "previousClientId": "00000000-0000-4000-8000-000000000002",
+                  "graceHours": 24
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "Credencial inexistente, de outro tenant ou com escopos que o chamador não possui (indistinguíveis).",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A credencial já está revogada ou com revogação agendada.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "description": "A credencial original tem escopos que não podem mais ser emitidos, ou o limite de credenciais ativas do tenant foi atingido. Sem efeito.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/credentials/{clientId}/revoke": {
+      "post": {
+        "summary": "Revogar credencial de API",
+        "description": "Revoga imediatamente a credencial, ou antecipa uma revogação agendada pela rotação. Credencial inexistente, de outro tenant ou já revogada responde 404. Revogar a última credencial com credentials:manage impede nova gestão por API.",
+        "x-required-scope": "credentials:manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Correlation"
+          },
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador da credencial de API (clientId) do próprio tenant.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "429": { "$ref": "#/components/responses/Error429" },
+          "204": {
+            "description": "Credencial revogada, sem corpo.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "required": true
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "Credencial inexistente, de outro tenant ou já revogada.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "TriwayBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Um único cabeçalho Authorization: Bearer <credencial de API>. O token não admite espaços ou vírgulas."
+      }
+    },
+    "parameters": {
+      "Correlation": {
+        "name": "X-Correlation-Id",
+        "in": "header",
+        "required": false,
+        "description": "Valor único. Se ausente, repetido ou inválido, a API gera outro.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        }
+      },
+      "Idempotency": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Uma chave por operação. Use ASCII visível sem vírgula e repita a chave ao reenviar o mesmo pedido.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[!-+\\--~]+$"
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Máximo de itens por página.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 50
+        }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "Use nextCursor da página anterior com o mesmo alvo e filtro. Nulo na resposta indica o fim.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "State": {
+        "name": "state",
+        "in": "query",
+        "required": false,
+        "description": "Estado da entrega, com capitalização exata.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "Delivered",
+            "Failed",
+            "Exhausted"
+          ]
+        }
+      },
+      "Immediate": {
+        "name": "immediate",
+        "in": "query",
+        "required": false,
+        "description": "Envie true ou false uma única vez. Somente uma chave já substituída e ainda válida pode ser retirada. O padrão exige 24 horas desde a substituição. true dispensa essa espera. A chave expira após 7 dias de sobreposição.",
+        "schema": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador do recurso.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "tenantId": {
+        "name": "tenantId",
+        "in": "path",
+        "required": true,
+        "description": "Tenant alvo da operação de plataforma.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "eventId": {
+        "name": "eventId",
+        "in": "path",
+        "required": true,
+        "description": "Evento do outbox.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "deliveryId": {
+        "name": "deliveryId",
+        "in": "path",
+        "required": true,
+        "description": "Entrega do webhook.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "keyId": {
+        "name": "keyId",
+        "in": "path",
+        "required": true,
+        "description": "Identificador da chave recebido na emissão.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "headers": {
+      "Correlation": {
+        "description": "Identificador de correlação aceito ou gerado.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        },
+        "required": true
+      },
+      "Location": {
+        "description": "Caminho do recurso.",
+        "schema": {
+          "type": "string",
+          "format": "uri-reference"
+        }
+      }
+    },
+    "responses": {
+      "Error429": {
+        "description": "Limite de requisições atingido.",
+        "headers": {
+          "X-Correlation-Id": { "$ref": "#/components/headers/Correlation" },
+          "Cache-Control": { "required": true, "schema": { "type": "string", "const": "no-store" } },
+          "Retry-After": { "required": true, "schema": { "type": "integer", "minimum": 1 } }
+        },
+        "content": {
+          "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+        }
+      },
+      "Error400": {
+        "description": "Parâmetro, cabeçalho obrigatório ou corpo inválido.",
+        "headers": {
+          "X-Correlation-Id": {
+            "$ref": "#/components/headers/Correlation"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Credencial ausente, inválida, desconhecida ou revogada.",
+        "headers": {
+          "X-Correlation-Id": {
+            "$ref": "#/components/headers/Correlation"
+          },
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            },
+            "required": true
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Acesso negado. Somente a suspensão do tenant do chamador inclui code igual a tenant_suspended (ADR-011).",
+        "headers": {
+          "X-Correlation-Id": {
+            "$ref": "#/components/headers/Correlation"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "suspended": {
+                "value": {
+                  "title": "Forbidden",
+                  "status": 403,
+                  "code": "tenant_suspended"
+                }
+              },
+              "denied": {
+                "value": {
+                  "title": "Forbidden",
+                  "status": 403
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Recurso inexistente ou invisível ao chamador.",
+        "headers": {
+          "X-Correlation-Id": {
+            "$ref": "#/components/headers/Correlation"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "A chave de idempotência já identifica outro pedido.",
+        "headers": {
+          "X-Correlation-Id": {
+            "$ref": "#/components/headers/Correlation"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error413": {
+        "description": "O corpo ultrapassa 16 KiB.",
+        "headers": {
+          "X-Correlation-Id": {
+            "$ref": "#/components/headers/Correlation"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error500": {
+        "description": "Erro interno, inclusive falha inesperada na emissão de segredo.",
+        "headers": {
+          "X-Correlation-Id": {
+            "$ref": "#/components/headers/Correlation"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Serviço de segredos indisponível.",
+        "headers": {
+          "X-Correlation-Id": {
+            "$ref": "#/components/headers/Correlation"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "CreatePayment": {
+        "type": "object",
+        "required": [
+          "amountMinor",
+          "currency",
+          "method"
+        ],
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Valor em centavos."
+          },
+          "currency": {
+            "type": "string",
+            "const": "BRL"
+          },
+          "method": {
+            "type": "string",
+            "const": "pix"
+          },
+          "merchantReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PaymentSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "amountMinor",
+          "currency",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "created",
+              "processing",
+              "pending",
+              "authorized",
+              "captured",
+              "declined",
+              "unknown",
+              "expired",
+              "cancelled",
+              "partiallyRefunded",
+              "refunded"
+            ]
+          },
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Valor em centavos."
+          },
+          "currency": {
+            "type": "string",
+            "const": "BRL"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "JournalPage": {
+        "type": "object",
+        "required": ["items", "nextCursor"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": { "$ref": "#/components/schemas/JournalSummary" }
+          },
+          "nextCursor": { "type": ["string", "null"] }
+        }
+      },
+      "JournalSummary": {
+        "type": "object",
+        "required": ["id", "sourceEventId", "currency", "postedAt", "reversesJournalId"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "sourceEventId": { "type": "string", "format": "uuid" },
+          "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+          "postedAt": { "type": "string", "format": "date-time" },
+          "reversesJournalId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "ID do lançamento original quando este lançamento é um estorno."
+          }
+        }
+      },
+      "JournalDetail": {
+        "allOf": [
+          { "$ref": "#/components/schemas/JournalSummary" },
+          {
+            "type": "object",
+            "required": ["entries"],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "minItems": 2,
+                "items": { "$ref": "#/components/schemas/JournalEntry" }
+              }
+            }
+          }
+        ]
+      },
+      "JournalEntry": {
+        "type": "object",
+        "required": ["accountId", "side", "amountMinor", "currency"],
+        "properties": {
+          "accountId": { "type": "string" },
+          "side": { "type": "string", "enum": ["debit", "credit"] },
+          "amountMinor": { "type": "integer", "format": "int64", "minimum": 1 },
+          "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+        }
+      },
+      "PaymentPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "amountMinor",
+          "currency",
+          "statusUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "created",
+              "processing",
+              "pending",
+              "authorized",
+              "captured",
+              "declined",
+              "unknown",
+              "expired",
+              "cancelled",
+              "partiallyRefunded",
+              "refunded"
+            ]
+          },
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Valor em centavos."
+          },
+          "currency": {
+            "type": "string",
+            "const": "BRL"
+          },
+          "statusUrl": {
+            "type": "string",
+            "format": "uri-reference"
+          }
+        }
+      },
+      "RequestRefund": {
+        "type": "object",
+        "required": [
+          "amountMinor",
+          "currency"
+        ],
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Valor em centavos."
+          },
+          "currency": {
+            "type": "string",
+            "const": "BRL"
+          }
+        }
+      },
+      "Refund": {
+        "type": "object",
+        "required": [
+          "id",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "processing",
+              "pending",
+              "confirmed",
+              "failed",
+              "unknown"
+            ]
+          }
+        }
+      },
+      "DeadEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "eventType",
+          "attempts",
+          "lastErrorType",
+          "deadAt",
+          "createdAt",
+          "replayCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "lastErrorType": {
+            "type": "string"
+          },
+          "deadAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "DeadPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeadEvent"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Replay": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Motivo para auditoria. Evite dados pessoais. O texto não pode conter controles, formatação invisível ou quebras de linha, nem consistir apenas em espaços."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReplayAccepted": {
+        "type": "object",
+        "required": [
+          "tenantId",
+          "eventId"
+        ],
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreateEndpoint": {
+        "type": "object",
+        "required": [
+          "url",
+          "eventTypes"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Destino HTTPS aceito pela política de destinos, até 2048 bytes UTF-8."
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9._-]+$"
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "additionalProperties": false
+      },
+      "EndpointCreated": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "eventTypes",
+          "enabled",
+          "secret"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Destino HTTPS aceito pela política de destinos, até 2048 bytes UTF-8."
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9._-]+$"
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "secret": {
+            "$ref": "#/components/schemas/Secret"
+          }
+        }
+      },
+      "Endpoint": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "eventTypes",
+          "enabled",
+          "disabledAt",
+          "disabledReason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Destino HTTPS aceito pela política de destinos, até 2048 bytes UTF-8."
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9._-]+$"
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "disabledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "disabledReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Endpoints": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Endpoint"
+        }
+      },
+      "Secret": {
+        "type": "object",
+        "required": [
+          "keyId",
+          "value"
+        ],
+        "properties": {
+          "keyId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "Copie na emissão e guarde em cofre. As consultas omitem o segredo."
+          }
+        }
+      },
+      "Rotation": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "$ref": "#/components/schemas/Secret"
+          }
+        }
+      },
+      "Delivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "state",
+          "attempts",
+          "nextAttemptAt",
+          "lastResult",
+          "redeliveryCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Pending",
+              "Delivered",
+              "Failed",
+              "Exhausted"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "nextAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastResult": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redeliveryCount": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DeliveryPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string",
+            "const": "tenant_suspended",
+            "description": "Somente no 403 por suspensão do tenant autenticado."
+          }
+        }
+      },
+      "AuditProof": {
+        "type": "object",
+        "required": [
+          "formatVersion",
+          "eventId",
+          "leafIndex",
+          "event",
+          "proof",
+          "checkpoint"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formatVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "leafIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "event": {
+            "type": "string",
+            "description": "Bytes canônicos do evento (RFC 8785, subconjunto v1) em base64."
+          },
+          "proof": {
+            "type": "object",
+            "required": [
+              "kind",
+              "position",
+              "size",
+              "nodes"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "inclusion"
+              },
+              "position": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          },
+          "checkpoint": {
+            "type": "object",
+            "required": [
+              "logId",
+              "size",
+              "root",
+              "time",
+              "formatVersion",
+              "algorithm",
+              "keyId",
+              "signature"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "logId": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "root": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "formatVersion": {
+                "type": "integer"
+              },
+              "algorithm": {
+                "type": "string"
+              },
+              "keyId": {
+                "type": "string"
+              },
+              "signature": {
+                "type": "string",
+                "description": "Base64 da assinatura ECDSA P-256 (IEEE P1363)."
+              }
+            }
+          }
+        }
+      },
+      "AuditProofPending": {
+        "type": "object",
+        "required": [
+          "eventsBehind",
+          "lastCheckpointAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "eventsBehind": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Eventos, até este inclusive, ainda não cobertos por um checkpoint."
+          },
+          "lastCheckpointAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "StatementReceipt": {
+        "type": "object",
+        "required": [
+          "statementId",
+          "lineCount",
+          "caseCount"
+        ],
+        "properties": {
+          "statementId": {
+            "type": "string",
+            "pattern": "^[A-F0-9]{64}$"
+          },
+          "lineCount": {
+            "type": "integer"
+          },
+          "caseCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "ReviewPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewCase"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReviewCase": {
+        "type": "object",
+        "required": [
+          "id",
+          "statementId",
+          "reference",
+          "kind",
+          "state",
+          "decision",
+          "amountMinor",
+          "currency"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "statementId": {
+            "type": "string",
+            "pattern": "^[A-F0-9]{64}$"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "LinhaSemCandidato",
+              "DuplicadaNoExtrato",
+              "CandidatoSemLinha",
+              "ValorDivergente",
+              "MoedaDivergente",
+              "Ambiguo"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "InReview",
+              "Resolved"
+            ]
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Aprovado",
+                  "Rejeitado"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amountMinor": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReviewDecision": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "const": "Rejeitado"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "decision",
+              "reason",
+              "amountMinor",
+              "currency"
+            ],
+            "properties": {
+              "decision": {
+                "const": "Aprovado"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "amountMinor": {
+                "type": "integer",
+                "format": "int64",
+                "not": {
+                  "const": 0
+                }
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ResolvedCase": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "decision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "const": "Resolved"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "Aprovado",
+              "Rejeitado"
+            ]
+          }
+        }
+      },
+      "ReconciliationProblem": {
+        "type": "object",
+        "required": [
+          "status",
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

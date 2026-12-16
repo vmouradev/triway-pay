@@ -1,0 +1,52 @@
+@page "/app/reconciliation/{Id:guid}"
+@using Triway.Pay.Modules.Reconciliation.Application
+@attribute [Authorize(Policy = AppNavigation.Reconciliation)]
+@inject ReconciliationViews Views
+
+<Shell Title="Detalhes do caso de conciliação">
+    <ReconciliationNotice />
+    @if (Model is { } review)
+    {
+        <section>
+            <dl>
+                <dt>Identificador</dt><dd>@Id</dd>
+                <dt>Referência</dt><dd>@review.Case.Reference</dd>
+                <dt>Divergência</dt><dd>@ReconciliationViews.Kind(review.Kind.ToString())</dd>
+            </dl>
+        </section>
+        <div class="table" tabindex="0" role="region" aria-label="Tabela de movimentos">
+            <table>
+                <caption>Linhas do extrato</caption>
+                <thead>
+                    <tr><th scope="col">Linha</th><th scope="col">Data</th><th scope="col">Valor</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in review.Lines)
+                    {
+                        <tr>
+                            <td>@line.Evidence.Line</td>
+                            <td>@line.Date.ToString("dd'/'MM'/'yyyy")</td>
+                            <td>@PaymentViews.Amount(line.AmountMinor, line.Currency)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (!Views.Unavailable)
+    {
+        <p>Caso não encontrado.</p>
+    }
+    else
+    {
+        <Unavailable />
+    }
+    <a href="/app/reconciliation">Voltar à conciliação</a>
+</Shell>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private ReviewInput? Model;
+    protected override async Task OnInitializedAsync() => Model = await Views.DetailAsync(Http, Id);
+}

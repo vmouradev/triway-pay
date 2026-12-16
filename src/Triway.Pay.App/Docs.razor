@@ -1,0 +1,40 @@
+@page "/app/docs"
+@attribute [Authorize(Policy = AppNavigation.User)]
+@inject DocsViews Views
+
+<Shell Title="Documentação da API" DocsCurrent="true">
+    @if (Model is null)
+    {
+        <Unavailable />
+    }
+    else
+    {
+        <p>@Model.Title · Contrato @Model.Version</p>
+        <a href="/app/docs/openapi.json">Baixar contrato OpenAPI (JSON)</a>
+        <div class="table" tabindex="0" role="region" aria-label="Operações da API">
+            <table>
+                <caption>Operações por caminho e método</caption>
+                <thead>
+                    <tr><th scope="col">Método</th><th scope="col">Caminho</th><th scope="col">Resumo</th><th scope="col">Escopo exigido</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var operation in Model.Operations)
+                    {
+                        <tr>
+                            <td>@operation.Method</td>
+                            <td><code>@operation.Path</code></td>
+                            <td>@operation.Summary</td>
+                            <td>@(operation.RequiredScope ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</Shell>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private ApiContract? Model;
+    protected override async Task OnInitializedAsync() => Model = (await Views.LoadAsync(Http))?.Contract;
+}

@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Triway.Pay.SharedKernel/Triway.Pay.SharedKernel.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Reconciliation/Triway.Pay.Modules.Reconciliation.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Audit/Triway.Pay.Modules.Audit.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Identity/Triway.Pay.Modules.Identity.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Ledger/Triway.Pay.Modules.Ledger.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Payments/Triway.Pay.Modules.Payments.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Webhooks/Triway.Pay.Modules.Webhooks.csproj" />
+  </ItemGroup>
+</Project>

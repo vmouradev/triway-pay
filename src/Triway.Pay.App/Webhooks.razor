@@ -1,0 +1,46 @@
+@page "/app/webhooks"
+@attribute [Authorize(Policy = AppNavigation.Webhooks)]
+@inject WebhookViews Views
+
+<Shell Title="Webhooks" WebhooksCurrent="true">
+    @if (Endpoints is null)
+    {
+        <Unavailable />
+    }
+    else if (Endpoints.Length == 0)
+    {
+        <section>Nenhum endpoint cadastrado.</section>
+    }
+    else
+    {
+        <div class="table hooks" tabindex="0" role="region" aria-label="Endpoints de webhook">
+            <table>
+                <caption>Endpoints cadastrados</caption>
+                <thead>
+                    <tr><th scope="col">Endpoint</th><th scope="col">URL</th><th scope="col">Eventos assinados</th><th scope="col">Estado</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var endpoint in Endpoints)
+                    {
+                        <tr>
+                            <td><a href="/app/webhooks/@endpoint.Id">@endpoint.Id</a></td>
+                            <td>@endpoint.Address</td>
+                            <td>@endpoint.Events</td>
+                            <td><EndpointStatus Endpoint="endpoint" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Endpoints.Any(endpoint => !endpoint.Enabled))
+        {
+            <p>Após corrigir o receptor, abra o detalhe do endpoint desativado para reativá-lo.</p>
+        }
+    }
+</Shell>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private EndpointView[]? Endpoints;
+    protected override async Task OnInitializedAsync() => Endpoints = await Views.ListAsync(Http);
+}

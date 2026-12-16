@@ -1,0 +1,42 @@
+@page "/app/payments/{Id:guid}"
+@using Triway.Pay.Modules.Payments.Application
+@attribute [Authorize(Policy = AppNavigation.Payments)]
+@inject PaymentViews Views
+
+<Shell Title="Detalhes do pagamento">
+    @if (Model is { } payment)
+    {
+        <section>
+            <dl>
+                <dt>Identificador</dt><dd>@payment.Id</dd>
+                <dt>Estado</dt><dd><Status State="payment.State" /></dd>
+                <dt>Valor</dt><dd>@PaymentViews.Amount(payment.AmountMinor, payment.Currency)</dd>
+                <dt>Criação</dt><dd>@PaymentViews.Date(payment.CreatedAt)</dd>
+                @if (payment.ChangedAt is { } changed)
+                {
+                    <dt>Última mudança de estado</dt><dd>@PaymentViews.Date(changed)</dd>
+                }
+                @if (payment.MerchantReference is { } reference)
+                {
+                    <dt>Referência do lojista</dt><dd>@reference</dd>
+                }
+            </dl>
+        </section>
+    }
+    else if (!Views.Unavailable)
+    {
+        <p>Pagamento não encontrado.</p>
+    }
+    else
+    {
+        <Unavailable />
+    }
+    <a href="/app/payments">Voltar aos pagamentos</a>
+</Shell>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private PaymentDetail? Model;
+    protected override async Task OnInitializedAsync() => Model = await Views.DetailAsync(Http, Id);
+}

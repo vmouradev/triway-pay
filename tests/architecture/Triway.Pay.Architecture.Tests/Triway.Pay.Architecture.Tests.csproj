@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Triway.Pay.Api/Triway.Pay.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Triway.Pay.SharedKernel\Triway.Pay.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\src\Triway.Pay.Modules\Identity\Triway.Pay.Modules.Identity.csproj" />
+    <ProjectReference Include="..\..\..\src\Triway.Pay.Modules\Payments\Triway.Pay.Modules.Payments.csproj" />
+    <ProjectReference Include="..\..\..\src\Triway.Pay.Modules\Connect\Triway.Pay.Modules.Connect.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Audit/Triway.Pay.Modules.Audit.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/ContextCompiler/Triway.Pay.Modules.ContextCompiler.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Risk/Triway.Pay.Modules.Risk.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Vaep/Triway.Pay.Modules.Vaep.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Ledger/Triway.Pay.Modules.Ledger.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Reconciliation/Triway.Pay.Modules.Reconciliation.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Webhooks/Triway.Pay.Modules.Webhooks.csproj" />
+  </ItemGroup>
+
+</Project>

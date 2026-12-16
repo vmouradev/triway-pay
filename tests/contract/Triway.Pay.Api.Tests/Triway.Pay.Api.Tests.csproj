@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <Using Include="Xunit" />
+    <Compile Include="../../../src/Triway.Pay.App/AppViews.cs" Link="App/AppViews.cs" />
+    <Compile Include="../../../src/Triway.Pay.App/WebhookViews.cs" Link="App/WebhookViews.cs" />
+    <Compile Include="../../../src/Triway.Pay.App/AppNavigation.cs" Link="App/AppNavigation.cs" />
+    <Compile Include="../../../src/Triway.Pay.Host/Composition/AppWebhook*.cs" Link="Composition/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../src/Triway.Pay.Api/Triway.Pay.Api.csproj" />
+  </ItemGroup>
+</Project>

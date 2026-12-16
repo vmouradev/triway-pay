@@ -1,0 +1,64 @@
+@page "/app/payments"
+@attribute [Authorize(Policy = AppNavigation.Payments)]
+@inject PaymentViews Views
+
+<Shell Title="Pagamentos" PaymentsCurrent="true">
+    <form method="get" action="/app/payments">
+        <label for="state">Estado do pagamento</label>
+        <select name="state" id="state">
+            <option value="">Todos os estados</option>
+            @foreach (var state in Enum.GetValues<PaymentState>())
+            {
+                <option value="@state" selected="@string.Equals(Model?.State, state.ToString(), StringComparison.OrdinalIgnoreCase)">
+                    @PaymentViews.Label(state)
+                </option>
+            }
+        </select>
+        <button type="submit">Filtrar</button>
+        <a href="/app/payments">Limpar filtro</a>
+    </form>
+    @if (Model is null)
+    {
+        <Unavailable />
+    }
+    else if (Model.Page is null)
+    {
+        <section role="alert">Filtro inválido ou página expirada. Recomece a consulta usando o formulário.</section>
+    }
+    else if (Model.Page.Items.Count == 0)
+    {
+        <section>Nenhum pagamento encontrado para esta consulta.</section>
+    }
+    else
+    {
+        <div class="table" tabindex="0" role="region" aria-label="Tabela de pagamentos">
+            <table>
+                <caption>Pagamentos do mais recente ao mais antigo</caption>
+                <thead>
+                    <tr><th scope="col">Pagamento</th><th scope="col">Criação</th><th scope="col">Estado</th><th scope="col">Valor</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Page.Items)
+                    {
+                        <tr>
+                            <td><a href="/app/payments/@item.Id">@item.Id</a></td>
+                            <td>@PaymentViews.Date(item.CreatedAt)</td>
+                            <td><Status State="item.State" /></td>
+                            <td>@PaymentViews.Amount(item.AmountMinor, item.Currency)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Next is { } next)
+        {
+            <a rel="next" href="@next">Próxima página →</a>
+        }
+    }
+</Shell>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private PaymentListView? Model;
+    protected override async Task OnInitializedAsync() => Model = await Views.ListAsync(Http);
+}

@@ -1,0 +1,101 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inject AppNavigation Navigation
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Title · Triway Pay</title>
+    <style>
+        * { box-sizing:border-box }
+        body { margin:0; color:#10243e; background:#f3f6f9; font:1rem/1.55 system-ui,sans-serif }
+        header { background:#081d37; color:white; border-bottom:4px solid #12ba89 }
+        nav, main, footer { width:min(72rem,92%); margin:auto }
+        nav, form { display:flex; gap:1rem; flex-wrap:wrap; align-items:center }
+        nav { padding:1rem 0 }
+        nav strong { font-size:1.35rem; margin-right:auto }
+        nav span { color:#63e5ba }
+        nav a { color:white }
+        a { color:#00634f; text-underline-offset:.2em }
+        :focus-visible { outline:3px solid #153cc3; outline-offset:3px; box-shadow:0 0 0 6px white }
+        .skip { position:absolute; top:-10rem; background:white; padding:.75rem }
+        .skip:focus { top:.5rem; left:.5rem }
+        main { padding:2rem 0 }
+        h1,h2,p { margin:0 0 1rem }
+        h1 { font-size:clamp(1.6rem,4vw,2.25rem); letter-spacing:-.035em }
+        section, .table { background:white; border:1px solid #cbd6e1; border-radius:.75rem; padding:1.25rem; overflow-wrap:anywhere }
+        .table { overflow-x:auto; padding:0; margin:1.5rem 0 }
+        table { width:100%; border-collapse:collapse; text-align:left; min-width:43rem }
+        caption { text-align:left; font-weight:700; padding:1rem }
+        th,td { padding:.9rem 1rem; border-top:1px solid #dce4ed; vertical-align:top }
+        th { background:#e6eef5; font-size:.9rem }
+        td:first-child { width:30%; font: .95rem/1.6 monospace }
+        td:last-child { white-space:nowrap; font-variant-numeric:tabular-nums }
+        .hooks td { overflow-wrap:anywhere; white-space:normal }
+        small { display:block; max-width:30ch }
+        .uncertain { color:#864100 }
+        .pending { color:#184997 }
+        dt,label { font-weight:650 }
+        dd { margin:0 0 1rem }
+        button,select { font:inherit; border:1px solid #576b7c; border-radius:.45rem; padding:.55rem .9rem; background:white; color:inherit; max-width:100% }
+        button { background:#00634f; border-color:#00634f; color:white; cursor:pointer; font-weight:650 }
+        button:hover { background:#004b3b }
+        footer { border-top:1px solid #bbcbd9; padding:1rem 0; color:#40546b }
+    </style>
+</head>
+<body>
+    <a class="skip" href="#main">Pular para o conteúdo</a>
+    <header>
+        <nav aria-label="Principal">
+            <strong>Triway <span>Pay</span></strong>
+            @if (!Login)
+            {
+                @if (Http.User.HasClaim("scope", Scopes.PaymentsRead))
+                {
+                    <a href="/app" aria-current="@(OverviewCurrent ? "page" : null)">Visão geral</a>
+                }
+                <a href="/app/payments" aria-current="@(PaymentsCurrent ? "page" : null)">Pagamentos</a>
+                @if (Http.User.HasClaim("scope", Scopes.ReconciliationRead))
+                {
+                    <a href="/app/reconciliation" aria-current="@(ReconciliationCurrent ? "page" : null)">Conciliação</a>
+                }
+                @if (Http.User.HasClaim("scope", Scopes.LedgerRead))
+                {
+                    <a href="/app/ledger" aria-current="@(LedgerCurrent ? "page" : null)">Lançamentos</a>
+                }
+                @if (Http.User.HasClaim("scope", Scopes.WebhooksRead))
+                {
+                    <a href="/app/webhooks" aria-current="@(WebhooksCurrent ? "page" : null)">Webhooks</a>
+                }
+                <a href="/app/docs" aria-current="@(DocsCurrent ? "page" : null)">Documentação</a>
+                @if (Navigation.LocalLogin)
+                {
+                    <form method="post" action="/app/logout">
+                        <AntiforgeryToken />
+                        <button type="submit">Sair</button>
+                    </form>
+                }
+            }
+        </nav>
+    </header>
+    <main id="main" tabindex="-1">
+        <h1>@Title</h1>
+        @ChildContent
+    </main>
+    <footer>Ambiente sandbox/desenvolvimento — dados sintéticos</footer>
+</body>
+</html>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public bool Login { get; set; }
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [Parameter] public bool ReconciliationCurrent { get; set; }
+    [Parameter] public bool LedgerCurrent { get; set; }
+    [Parameter] public bool WebhooksCurrent { get; set; }
+    [Parameter] public bool DocsCurrent { get; set; }
+    [Parameter] public bool OverviewCurrent { get; set; }
+    [Parameter] public bool PaymentsCurrent { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

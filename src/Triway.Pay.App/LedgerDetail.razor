@@ -1,0 +1,68 @@
+@page "/app/ledger/{Id:guid}"
+@using Triway.Pay.Modules.Ledger.Application
+@using Triway.Pay.Modules.Ledger.Domain
+@attribute [Authorize(Policy = AppNavigation.Ledger)]
+@inject LedgerViews Views
+
+<Shell Title="Detalhes do lançamento">
+    @if (Model is { } detail)
+    {
+        var journal = detail.Journal;
+        var debit = detail.DebitMinor;
+        var credit = detail.CreditMinor;
+        <section>
+            <dl>
+                <dt>Identificador</dt><dd>@journal.Id</dd>
+                <dt>Data</dt><dd>@AppViews.Date(journal.PostedAt)</dd>
+                <dt>Evento de origem</dt><dd>@journal.SourceEventId</dd>
+                @if (journal.ReversesJournalId is { } original)
+                {
+                    <dt>Estorno de</dt><dd><a href="/app/ledger/@original">@original</a></dd>
+                }
+                <dt>Conferência</dt><dd>@(debit == credit ? "Equilibrado" : "Débitos e créditos divergentes")</dd>
+            </dl>
+        </section>
+        <div class="table" tabindex="0" role="region" aria-label="Partidas contábeis">
+            <table>
+                <caption>Débitos e créditos por conta</caption>
+                <thead>
+                    <tr><th scope="col">Conta</th><th scope="col">Débito</th><th scope="col">Crédito</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in detail.Entries)
+                    {
+                        var amount = PaymentViews.Amount(entry.Amount.AmountMinor, entry.Amount.Currency);
+                        <tr>
+                            <th scope="row">@entry.AccountId</th>
+                            <td>@(entry.Side == EntrySide.Debit ? amount : "—")</td>
+                            <td>@(entry.Side == EntrySide.Credit ? amount : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row">Totais</th>
+                        <td>@PaymentViews.Amount(debit, journal.Currency)</td>
+                        <td>@PaymentViews.Amount(credit, journal.Currency)</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+    else if (Views.Unavailable)
+    {
+        <Unavailable />
+    }
+    else
+    {
+        <p>Lançamento não encontrado.</p>
+    }
+    <a href="/app/ledger">Voltar aos lançamentos</a>
+</Shell>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private JournalDetail? Model;
+    protected override async Task OnInitializedAsync() => Model = await Views.DetailAsync(Http, Id);
+}
