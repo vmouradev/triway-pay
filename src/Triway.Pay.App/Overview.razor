@@ -11,54 +11,76 @@
     else
     {
         <p>Atualizado em @AppViews.Date(Model.UpdatedAt)</p>
-        @if (Model.Counts.Values.All(count => count == 0))
+        @if (Total == 0)
         {
             <section>Nenhum pagamento ainda</section>
         }
         else
         {
-            <section class="feature-panel">
-                <div class="panel-heading"><div><h2>Pagamentos no estado Capturado, por moeda</h2><p>Não inclui pagamentos estornados ou estornados em parte.</p></div></div>
-                @if (Model.CapturedMinor.Count == 0)
-                {
-                    <p>Nenhum pagamento no estado Capturado.</p>
-                }
-                else
-                {
-                    <ul>
-                        @foreach (var (currency, minor) in Model.CapturedMinor)
-                        {
-                            <li>@PaymentViews.Amount(minor, currency)</li>
-                        }
-                    </ul>
-                }
-            </section>
-            <div class="table" tabindex="0" role="region" aria-label="Resumo de pagamentos">
-                <table class="state-table">
-                    <caption>Pagamentos por estado</caption>
-                    <thead>
-                        <tr><th scope="col">Estado</th><th scope="col">Quantidade</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var (state, count) in Model.Counts)
-                        {
-                            <tr>
-                                <th scope="row">
-                                    @if (state is PaymentState.Pending or PaymentState.Unknown)
-                                    {
-                                        <span class="overview-state"><a href="/app/payments?state=@state"><Badge Variant="@PaymentViews.Tone(state)">@PaymentViews.Label(state)</Badge></a><span class="overview-bar" aria-hidden="true" style="--row-share: @(((double)count / Math.Max(1, Model.Counts.Values.Sum())).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))"></span></span>
-                                        <small class="uncertain">Requer atenção</small>
-                                    }
-                                    else
-                                    {
-                                        <span class="overview-state"><Badge Variant="@PaymentViews.Tone(state)">@PaymentViews.Label(state)</Badge><span class="overview-bar" aria-hidden="true" style="--row-share: @(((double)count / Math.Max(1, Model.Counts.Values.Sum())).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))"></span></span>
-                                    }
-                                </th>
-                                <td>@count</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+            <div class="kpis">
+                <section class="kpi kpi-featured" aria-labelledby="kpi-captured">
+                    <h2 id="kpi-captured" class="kpi-label">Capturado, por moeda</h2>
+                    @if (Model.CapturedMinor.Count == 0)
+                    {
+                        <p class="kpi-note">Nenhum pagamento no estado Capturado.</p>
+                    }
+                    else
+                    {
+                        <ul>
+                            @foreach (var (currency, minor) in Model.CapturedMinor)
+                            {
+                                <li>@PaymentViews.Amount(minor, currency)</li>
+                            }
+                        </ul>
+                    }
+                    <p class="kpi-note">Pagamentos no estado Capturado. Não inclui estornados ou estornados em parte.</p>
+                </section>
+                <section class="kpi kpi-warning" aria-labelledby="kpi-attention">
+                    <h2 id="kpi-attention" class="kpi-label">Requerem atenção</h2>
+                    <p class="kpi-value">@(Count(PaymentState.Pending) + Count(PaymentState.Unknown))</p>
+                    <p class="kpi-note">@Count(PaymentState.Pending) pendentes · @Count(PaymentState.Unknown) com resultado incerto</p>
+                </section>
+                <section class="kpi" aria-labelledby="kpi-declined">
+                    <h2 id="kpi-declined" class="kpi-label">Recusados</h2>
+                    <p class="kpi-value">@Count(PaymentState.Declined)</p>
+                    <p class="kpi-note">de @Total pagamentos</p>
+                </section>
+            </div>
+            <div class="panel">
+                <div class="panel-heading"><h2>Pagamentos por estado</h2><p>@Total no total</p></div>
+                <div class="table table-in-panel" tabindex="0" role="region" aria-label="Resumo de pagamentos">
+                    <table class="state-table">
+                        <caption>Pagamentos por estado</caption>
+                        <thead>
+                            <tr><th scope="col">Estado</th><th scope="col">Quantidade</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var (state, count) in Model.Counts.OrderByDescending(pair => pair.Value))
+                            {
+                                <tr class="@(count == 0 ? "is-zero" : null)">
+                                    <th scope="row">
+                                        <span class="overview-state">
+                                            @if (state is PaymentState.Pending or PaymentState.Unknown)
+                                            {
+                                                <a href="/app/payments?state=@state"><Badge Variant="@PaymentViews.Tone(state)">@PaymentViews.Label(state)</Badge></a>
+                                            }
+                                            else
+                                            {
+                                                <Badge Variant="@PaymentViews.Tone(state)">@PaymentViews.Label(state)</Badge>
+                                            }
+                                            <span class="overview-bar" aria-hidden="true" style="--row-share: @Share(count)"></span>
+                                        </span>
+                                        @if (state is PaymentState.Pending or PaymentState.Unknown && count > 0)
+                                        {
+                                            <small class="uncertain">Requer atenção</small>
+                                        }
+                                    </th>
+                                    <td>@count</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
         }
     }
@@ -68,4 +90,9 @@
     [CascadingParameter] private HttpContext Http { get; set; } = default!;
     private PaymentOverview? Model;
     protected override async Task OnInitializedAsync() => Model = await Views.OverviewAsync(Http);
+
+    private long Total => Model?.Counts.Values.Sum() ?? 0;
+    private long Count(PaymentState state) => Model?.Counts.GetValueOrDefault(state) ?? 0;
+    // Largura decorativa da barra (0 a 1), em cultura invariante para o CSS.
+    private string Share(long count) => ((double)count / Math.Max(1, Total)).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
 }

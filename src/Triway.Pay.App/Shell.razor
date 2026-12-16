@@ -6,7 +6,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="dark" />
     <title>@Title · Triway Pay</title>
     <style>@((MarkupString)AppStyles.Css)</style>
 </head>
@@ -16,8 +16,7 @@
     {
         <div class="login-page">
             <div class="login-card">
-                <div class="login-brand"><img src="/app/assets/triway-pay-logo.png" alt="Triway Pay" width="240" height="62" /></div>
-                <span class="login-icon"><Icon Name="shield" Size="28" /></span>
+                <div class="login-brand"><img src="/app/assets/triway-pay-logo.png" alt="Triway Pay" width="220" height="57" /></div>
                 <main id="main" tabindex="-1">
                     <h1>@Title</h1>
                     @ChildContent
@@ -32,12 +31,7 @@
             <input type="checkbox" id="menu" class="menu-state" aria-label="Abrir menu de navegação" />
             <label for="menu" class="sidebar-backdrop" aria-hidden="true"></label>
             <aside class="sidebar">
-                <a class="brand" href="@Home" aria-label="Triway Pay, início"><img src="/app/assets/triway-pay-logo.png" alt="Triway Pay" width="176" height="46" /></a>
-                <div class="brand-caption">Painel do lojista</div>
-                @if (Navigation.LocalLogin)
-                {
-                    <div class="workspace"><span class="workspace-symbol" aria-hidden="true">T</span><div><strong>Lojista de teste</strong><small>Sessão local de desenvolvimento</small></div></div>
-                }
+                <a class="brand" href="@Home" aria-label="Triway Pay, início"><img src="/app/assets/triway-pay-logo.png" alt="Triway Pay" width="168" height="43" /></a>
                 <nav aria-label="Principal">
                     <div class="nav-label">Operações</div>
                     @if (Http.User.HasClaim("scope", Scopes.PaymentsRead))
@@ -62,7 +56,6 @@
                 </nav>
                 <div class="sidebar-bottom">
                     <div class="sandbox-card"><Icon Name="flask" /><div><strong>Ambiente sandbox</strong><p>Dados sintéticos. Nenhum dinheiro real é movimentado.</p></div></div>
-                    <div class="sidebar-footer"><span>TRIWAY PAY</span><Icon Name="shield" Size="15" /></div>
                 </div>
             </aside>
             <div class="main-column">
@@ -76,6 +69,7 @@
                         <span class="environment-label">Sandbox</span>
                         @if (Navigation.LocalLogin)
                         {
+                            <span class="session-label">Lojista de teste</span>
                             <form method="post" action="/app/logout">
                                 <AntiforgeryToken />
                                 <button type="submit" class="btn-outline">Sair</button>
@@ -93,7 +87,7 @@
                     </div>
                     @ChildContent
                 </main>
-                <footer class="main-footer"><Icon Name="flask" Size="14" /><span>Ambiente sandbox/desenvolvimento — dados sintéticos</span></footer>
+                <footer class="main-footer"><span>Ambiente sandbox/desenvolvimento — dados sintéticos</span></footer>
             </div>
         </div>
     }
