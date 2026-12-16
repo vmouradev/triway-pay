@@ -11,16 +11,16 @@
         var debit = detail.DebitMinor;
         var credit = detail.CreditMinor;
         <section class="detail-panel">
-            <div class="panel-heading"><div><h2>Informações do lançamento</h2><p>Identificação e conferência dos valores registrados.</p></div></div>
+            <div class="panel-heading"><div><h2>Informações do lançamento</h2></div></div>
             <dl>
-                <dt>Identificador</dt><dd>@journal.Id</dd>
+                <dt>Identificador</dt><dd class="table-id" title="@journal.Id">@journal.Id</dd>
                 <dt>Data</dt><dd>@AppViews.Date(journal.PostedAt)</dd>
-                <dt>Evento de origem</dt><dd>@journal.SourceEventId</dd>
+                <dt>Evento de origem</dt><dd class="table-id" title="@journal.SourceEventId">@journal.SourceEventId</dd>
                 @if (journal.ReversesJournalId is { } original)
                 {
-                    <dt>Estorno de</dt><dd><a href="/app/ledger/@original">@original</a></dd>
+                    <dt>Estorno de</dt><dd class="table-id"><a title="@original" href="/app/ledger/@original">@original</a></dd>
                 }
-                <dt>Conferência</dt><dd>@(debit == credit ? "Equilibrado" : "Débitos e créditos divergentes")</dd>
+                <dt>Conferência</dt><dd><Badge Variant="@(debit == credit ? "success" : "destructive")">@(debit == credit ? "Equilibrado" : "Débitos e créditos divergentes")</Badge></dd>
             </dl>
         </section>
         <div class="table" tabindex="0" role="region" aria-label="Partidas contábeis">
@@ -35,16 +35,16 @@
                         var amount = PaymentViews.Amount(entry.Amount.AmountMinor, entry.Amount.Currency);
                         <tr>
                             <th scope="row">@entry.AccountId</th>
-                            <td>@(entry.Side == EntrySide.Debit ? amount : "—")</td>
-                            <td>@(entry.Side == EntrySide.Credit ? amount : "—")</td>
+                            <td class="numeric">@(entry.Side == EntrySide.Debit ? amount : "—")</td>
+                            <td class="numeric">@(entry.Side == EntrySide.Credit ? amount : "—")</td>
                         </tr>
                     }
                 </tbody>
                 <tfoot>
                     <tr>
                         <th scope="row">Totais</th>
-                        <td>@PaymentViews.Amount(debit, journal.Currency)</td>
-                        <td>@PaymentViews.Amount(credit, journal.Currency)</td>
+                        <td class="numeric">@PaymentViews.Amount(debit, journal.Currency)</td>
+                        <td class="numeric">@PaymentViews.Amount(credit, journal.Currency)</td>
                     </tr>
                 </tfoot>
             </table>

@@ -2,19 +2,19 @@
 @attribute [Authorize(Policy = AppNavigation.Webhooks)]
 @inject WebhookViews Views
 
-<Shell Title="Webhooks" Description="Acompanhe endpoints e a entrega de eventos da sua integração." WebhooksCurrent="true">
+<Shell Title="Webhooks" WebhooksCurrent="true">
     @if (Endpoints is null)
     {
         <Unavailable />
     }
     else if (Endpoints.Length == 0)
     {
-        <section>Nenhum endpoint cadastrado.</section>
+        <EmptyState Title="Nenhum endpoint cadastrado." Description="Os endpoints cadastrados serão exibidos aqui." />
     }
     else
     {
         <div class="panel">
-        <div class="panel-heading"><div><h2>Endpoints</h2><p>Endpoints cadastrados e eventos inscritos.</p></div></div>
+        <div class="panel-heading"><div><h2>Endpoints</h2></div></div>
         <div class="table table-in-panel hooks" tabindex="0" role="region" aria-label="Endpoints de webhook">
             <table>
                 <caption>Endpoints cadastrados</caption>
@@ -25,7 +25,7 @@
                     @foreach (var endpoint in Endpoints)
                     {
                         <tr>
-                            <td><a href="/app/webhooks/@endpoint.Id">@endpoint.Id</a></td>
+                            <td class="table-id"><a title="@endpoint.Id" href="/app/webhooks/@endpoint.Id">@endpoint.Id</a></td>
                             <td>@endpoint.Address</td>
                             <td>@endpoint.Events</td>
                             <td><EndpointStatus Endpoint="endpoint" /></td>
