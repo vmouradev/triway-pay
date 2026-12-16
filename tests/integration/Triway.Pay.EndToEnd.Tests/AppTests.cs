@@ -67,12 +67,29 @@ public sealed partial class AppTests(PostgresFixture postgres) : IClassFixture<P
     private static void AssertAppHeaders(HttpResponseMessage response, HttpStatusCode status)
     {
         Assert.Equal(status, response.StatusCode);
-        Assert.Equal("default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        Assert.Equal("default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
             Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
         Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
     }
+
+    [Theory]
+    [InlineData("triway-pay-logo.png")]
+    [InlineData("triway-pay-mark.png")]
+    public Task BrandImagesAreServedAnonymouslyWithAppHeaders(string name) => WithApp(async (browser, _, _) =>
+    {
+        var response = await browser.GetAsync($"/app/assets/{name}");
+        AssertAppHeaders(response, HttpStatusCode.OK);
+        Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, (await response.Content.ReadAsByteArrayAsync()).Take(4));
+    }, followRedirects: false);
+
+    [Theory]
+    [InlineData("missing.png")]
+    [InlineData("..%2Fappsettings.json")]
+    public Task OnlyListedBrandImagesAreServed(string name) => WithApp(async (browser, _, _) =>
+        AssertAppHeaders(await browser.GetAsync($"/app/assets/{name}"), HttpStatusCode.NotFound), followRedirects: false);
 
     [Fact]
     public Task HeadersAreScopedToAppIncludingChallengesAndMissingRoutes() => WithApp(async (browser, _, _) =>

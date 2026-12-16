@@ -2,8 +2,10 @@
 @attribute [Authorize(Policy = AppNavigation.Payments)]
 @inject PaymentViews Views
 
-<Shell Title="Pagamentos" PaymentsCurrent="true">
-    <form method="get" action="/app/payments">
+<Shell Title="Pagamentos" Description="Consulte e acompanhe todos os pagamentos da sua conta." PaymentsCurrent="true">
+    <div class="panel">
+    <div class="panel-heading"><div><h2>Todos os pagamentos</h2><p>Consulte os pagamentos e acompanhe o estado de cada operação.</p></div></div>
+    <form class="filter-panel" method="get" action="/app/payments">
         <label for="state">Estado do pagamento</label>
         <select name="state" id="state">
             <option value="">Todos os estados</option>
@@ -31,7 +33,7 @@
     }
     else
     {
-        <div class="table" tabindex="0" role="region" aria-label="Tabela de pagamentos">
+        <div class="table table-in-panel" tabindex="0" role="region" aria-label="Tabela de pagamentos">
             <table>
                 <caption>Pagamentos do mais recente ao mais antigo</caption>
                 <thead>
@@ -55,6 +57,7 @@
             <a rel="next" href="@next">Próxima página →</a>
         }
     }
+    </div>
 </Shell>
 
 @code {

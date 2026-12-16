@@ -2,9 +2,11 @@
 @attribute [Authorize(Policy = AppNavigation.Reconciliation)]
 @inject ReconciliationViews Views
 
-<Shell Title="Conciliação" ReconciliationCurrent="true">
+<Shell Title="Conciliação" Description="Compare movimentações e acompanhe divergências financeiras." ReconciliationCurrent="true">
     <ReconciliationNotice />
-    <form method="get" action="/app/reconciliation">
+    <div class="panel">
+    <div class="panel-heading"><div><h2>Casos de conciliação</h2><p>Acompanhe o estado das correspondências disponíveis.</p></div></div>
+    <form class="filter-panel" method="get" action="/app/reconciliation">
         <label for="state">Estado do caso</label>
         <select name="state" id="state">
             <option value="">Todos os estados</option>
@@ -28,7 +30,7 @@
     }
     else
     {
-        <div class="table" tabindex="0" role="region" aria-label="Tabela de casos de conciliação">
+        <div class="table table-in-panel" tabindex="0" role="region" aria-label="Tabela de casos de conciliação">
             <table>
                 <caption>Casos de conciliação</caption>
                 <thead>
@@ -44,7 +46,7 @@
                             <td><a href="/app/reconciliation/@item.Id">@item.Id</a></td>
                             <td>@item.Reference</td>
                             <td>@ReconciliationViews.Kind(item.Kind)</td>
-                            <td>@(item.State == "InReview" ? "Em revisão" : "Resolvido")</td>
+                            <td><Badge Variant="@(item.State == "InReview" ? "warning" : "success")">@(item.State == "InReview" ? "Em revisão" : "Resolvido")</Badge></td>
                             <td>@(item.Decision ?? "—")</td>
                             <td>@(item.AmountMinor is long amount && item.Currency is string currency
                                 ? PaymentViews.Amount(amount, currency) : "—")</td>
@@ -58,6 +60,7 @@
             <a rel="next" href="@next">Próxima página →</a>
         }
     }
+    </div>
 </Shell>
 
 @code {

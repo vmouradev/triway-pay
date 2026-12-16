@@ -98,7 +98,7 @@ internal static class AppComposition
             {
                 var headers = context.Response.Headers;
                 headers.ContentSecurityPolicy = isApp
-                    ? "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+                    ? "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
                     : "default-src 'none'; frame-ancestors 'none'";
                 headers.XContentTypeOptions = "nosniff";
                 headers["Referrer-Policy"] = "no-referrer";
@@ -116,6 +116,7 @@ internal static class AppComposition
         app.MapRazorComponents<Triway.Pay.App.App>().RequireAuthorization(Policy);
         AppWebhookRoutes.Map(app);
         app.MapGet("/app/docs/openapi.json", DownloadContractAsync).RequireAuthorization(Policy);
+        app.MapGet("/app/assets/{name}", Asset).AllowAnonymous();
 
         if (app.Services.GetService<LocalAuthenticator>() is not null)
         {
@@ -125,6 +126,15 @@ internal static class AppComposition
         app.MapGet("/app/logout", Token).RequireAuthorization(Policy);
         app.MapPost("/app/logout", LogoutAsync).RequireAuthorization(Policy);
     }
+
+    // Marca do app: lista fixa de PNG embutidos no assembly (sem leitura de disco nem caminho vindo do cliente).
+    // Anonima porque a tela de login a usa; a CSP do app libera imagem apenas da propria origem.
+    private static readonly HashSet<string> Assets = new(StringComparer.Ordinal) { "triway-pay-logo.png", "triway-pay-mark.png" };
+
+    private static IResult Asset(string name) =>
+        Assets.Contains(name) && typeof(Triway.Pay.App.App).Assembly.GetManifestResourceStream($"Triway.Pay.App.Assets.{name}") is { } stream
+            ? Results.Stream(stream, "image/png")
+            : Results.NotFound();
 
     private static async Task<IResult> DownloadContractAsync(HttpContext context, DocsViews views) =>
         await views.LoadAsync(context) is { } docs

@@ -2,7 +2,7 @@
 @attribute [Authorize(Policy = AppNavigation.Webhooks)]
 @inject WebhookViews Views
 
-<Shell Title="Webhooks" WebhooksCurrent="true">
+<Shell Title="Webhooks" Description="Acompanhe endpoints e a entrega de eventos da sua integração." WebhooksCurrent="true">
     @if (Endpoints is null)
     {
         <Unavailable />
@@ -13,7 +13,9 @@
     }
     else
     {
-        <div class="table hooks" tabindex="0" role="region" aria-label="Endpoints de webhook">
+        <div class="panel">
+        <div class="panel-heading"><div><h2>Endpoints</h2><p>Endpoints cadastrados e eventos inscritos.</p></div></div>
+        <div class="table table-in-panel hooks" tabindex="0" role="region" aria-label="Endpoints de webhook">
             <table>
                 <caption>Endpoints cadastrados</caption>
                 <thead>
@@ -31,6 +33,7 @@
                     }
                 </tbody>
             </table>
+        </div>
         </div>
         @if (Endpoints.Any(endpoint => !endpoint.Enabled))
         {
