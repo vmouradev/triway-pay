@@ -2,7 +2,7 @@
 @attribute [Authorize(Policy = AppNavigation.Payments)]
 @inject PaymentViews Views
 
-<Shell Title="Pagamentos" PaymentsCurrent="true">
+<Shell Title="Pagamentos" Description="Do mais recente ao mais antigo." PaymentsCurrent="true">
     <div class="panel">
     <div class="panel-heading"><div><h2>Todos os pagamentos</h2></div></div>
     <form class="filter-panel" method="get" action="/app/payments">
@@ -54,7 +54,7 @@
         </div>
         @if (Model.Next is { } next)
         {
-            <a rel="next" href="@next">Próxima página →</a>
+            <a class="pager" rel="next" href="@next">Próxima página →</a>
         }
     }
     </div>
