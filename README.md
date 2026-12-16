@@ -235,6 +235,7 @@ PSP real, pagamento com cartão, checkout hospedado de produção, cobrança e p
 - [34 ADRs](docs/architecture/adr/README.md), cada decisão técnica com o seu motivo
 - [Contrato OpenAPI](docs/api/openapi.json)
 - [Regras de engenharia](AGENTS.md) e [constituição do projeto](.specify/memory/constitution.md)
+- [Changelog](CHANGELOG.md) e [guia de contribuição](CONTRIBUTING.md)
 
 ## Licença
 
