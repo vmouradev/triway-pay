@@ -4,7 +4,7 @@ Status: proposta, aguardando ratificação humana. Complementa o AGENTS.md; em c
 
 ## Dois papéis, separados
 
-1. **Revisor** (independente de quem implementou, hoje o `agy` via Herdr): lê o diff com o prompt `docs/engineering/prompts/pr-reviewer.md`, roda os testes e comenta o PR com achados e um veredito (`PRONTO`, `PRONTO COM RESSALVAS` ou `BLOQUEADO`). **Não aprova nem mescla.** Quem implementou não revisa o próprio trabalho.
+1. **Revisor** (independente de quem implementou): lê o diff com o prompt `docs/engineering/prompts/pr-reviewer.md`, roda os testes e comenta o PR com achados e um veredito (`PRONTO`, `PRONTO COM RESSALVAS` ou `BLOQUEADO`). **Não aprova nem mescla.** Quem implementou não revisa o próprio trabalho.
 2. **Portão de auto-mesclagem** (`scripts/pr-gate.py`): decide se um PR pode ser mesclado sem revisão humana. Padrão é só avaliar; só mescla com `--merge`.
 
 ## Quando a auto-mesclagem é permitida

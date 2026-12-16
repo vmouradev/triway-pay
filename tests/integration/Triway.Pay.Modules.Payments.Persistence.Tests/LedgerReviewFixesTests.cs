@@ -8,7 +8,7 @@ using Triway.Pay.SharedKernel;
 
 namespace Triway.Pay.Modules.Payments.Persistence.Tests;
 
-// Achados da revisão independente (agy) do B09: reconciliação, formato do causation_id e reversão única.
+// Achados da revisão independente do B09: reconciliação, formato do causation_id e reversão única.
 public sealed class LedgerReviewFixesTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 13, 14, 0, 0, TimeSpan.Zero);

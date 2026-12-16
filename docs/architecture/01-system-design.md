@@ -7,7 +7,7 @@ Triway Pay é software de orquestração. Lojista integra API, cliente final uti
 ```mermaid
 flowchart TD
     ERP[ERP / loja] --> API[ASP.NET Core API]
-    PORTAL[Portal Blazor] --> API
+    APP[App Blazor] --> API
     API --> CORE[Payment / Ledger / Identity]
     CORE --> DB[(PostgreSQL + Outbox)]
     DB --> RELAY[Outbox relay]
@@ -53,7 +53,7 @@ A confirmação do estado de pagamento, journal associado e outbox correspondent
 src/Triway.Pay.Api/
 src/Triway.Pay.Modules/{Payments,Ledger,Identity,Connect,Reconciliation,Audit,Risk}/
 workers/{Payment,Outbox,Webhook,Audit}/
-apps/{merchant-portal,checkout-demo}/
+apps/{merchant-app,checkout-demo}/
 intelligence/{context-compiler,copilot,evaluations}/
 integrations/{psp-fake,sdk-typescript,legacy-erp}/
 infrastructure/{compose,observability,cloud}/

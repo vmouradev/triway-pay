@@ -49,6 +49,8 @@ Fora de Development o Host recusa iniciar enquanto qualquer componente abaixo es
 
 Além da troca, a implantação precisa de `Hosting:TrustedProxies` correto atrás de proxy, TLS e HSTS no proxy (ou `Hosting:RequireHttps`), sondas `/health/live` e `/health/ready` restritas à rede interna, métricas, alertas, teste de carga e os gates R1 a R3 acima. Nada disso foi medido ou verificado aqui.
 
+A stack em contêineres ([ADR-034](../architecture/adr/034-stack-docker-laboratorio.md), [guia](07-stack-docker-local.md)) existe só para laboratório local: o Host roda em Development de propósito e não atende nenhum item acima. Falta, para produção, um Dockerfile e uma composição próprios, sem os componentes de desenvolvimento, e a varredura de vulnerabilidades da imagem, que não foi feita.
+
 ## Registro de decisão
 
 Release / commit / ambiente / riscos abertos / responsáveis / evidências / decisão GO ou NO-GO / data / revisão. O fundador não deve assinar sozinho atestados que exigem profissional independente ou qualificado.

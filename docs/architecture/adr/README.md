@@ -37,3 +37,4 @@ ADRs 001 a 006 seguem propostos; os ADRs 007 a 026 foram aceitos como referênci
 | [031](031-reconciliation-candidate-source.md) | Fonte de candidatos da conciliação | Aceita como referência do portfólio; pagamentos capturados via simulador local, período de até 93 dias e 10.000 candidatos |
 | [032](032-host-operability.md) | Operabilidade do Host | Aceita como referência do portfólio; sondas de saúde, proxy confiável, cabeçalhos, trava contra componentes de desenvolvimento e encerramento gracioso |
 | [033](033-local-simulation-lab.md) | Laboratório de simulação local | Aceita como referência do portfólio; cenários de ponta a ponta contra a API e verificador de invariantes somente leitura, só em loopback |
+| [034](034-stack-docker-laboratorio.md) | Stack Docker de laboratório | Aceita como referência do portfólio; imagem em Development por desenho, não é imagem de produção, LocalPsp só no loopback do Host |

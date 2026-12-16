@@ -7,7 +7,7 @@ Cada spec é proposta, não implementação. Refinar com inventário e aprovaç�
 - [003-identity — Identity & Tenant](003-identity/spec.md): FR-01, NFR-01, NFR-07, R0
 - [004-events-webhooks — Messaging & Webhooks](004-events-webhooks/spec.md): FR-06, FR-07, FR-08, R0
 - [005-crypto-ledger — CryptoLedger](005-crypto-ledger/spec.md): FR-13, FR-23, R0/R1
-- [006-merchant-portal — Merchant Portal](006-merchant-portal/spec.md): FR-10, FR-22, R0
+- [006-merchant-app — Merchant App](006-merchant-app/spec.md): FR-10, FR-22, R0
 - [007-reconciliation — Conciliação Financeira](007-reconciliation/spec.md): FR-11, FR-12, FR-23, R1
 - [008-context-compiler — ContextCompiler & Copilot](008-context-compiler/spec.md): FR-17, R1/R3
 - [009-ai-security-vaep — AI Firewall & VAEP](009-ai-security-vaep/spec.md): FR-18, R3
