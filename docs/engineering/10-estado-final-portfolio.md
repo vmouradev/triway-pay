@@ -28,7 +28,7 @@ Rate limit geral: feito (ADR-028).
 - **Credencial com `credentials:manage` vazada** pode emitir credenciais filhas que sobrevivem à revogação do pai (ADR-030).
 - **Ajuste de conciliação:** critério de linha aproximado, sem backfill das decisões antigas, sinal informado pelo operador (ADR-029).
 - **Dataset de avaliação** pequeno, sintético e escrito por quem escreveu o núcleo.
-- **Código legado** `PaymentGateway.*` permanece, descrito no README como legado.
+- **Código legado** `PaymentGateway.*` removido na limpeza de portfólio (continua no histórico do Git).
 - **Medições** são de ambiente de desenvolvimento, não benchmark.
 
 ## Como verificar
@@ -37,4 +37,4 @@ Rate limit geral: feito (ADR-028).
 DOTNET_PROCESSOR_COUNT=2 dotnet test Triway.Pay.sln -m:1
 ```
 
-Esperado: 15 projetos com `Passed!` e nenhuma falha. Os testes de integração exigem Docker (Testcontainers).
+Esperado: 16 projetos com `Passed!` e nenhuma falha. Os testes de integração exigem Docker (Testcontainers).

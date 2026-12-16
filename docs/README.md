@@ -4,7 +4,7 @@
 
 > Gateway de pagamentos API-first com orquestração de provedores, segurança em profundidade, registros verificáveis e inteligência artificial governada. Engineered for Trust.
 
-Este pacote é documentação de planejamento, não código implementado, certificação, auditoria de segurança ou autorização para operar. Foi elaborado a partir do currículo e da evolução conceitual discutida com Victor Moura. O repositório de partida é [payment-gateway](https://github.com/vmouradev/payment-gateway); a tentativa de acesso nesta elaboração falhou. Nenhuma estrutura de código existente foi presumida como funcional. Triway Pay é nome de trabalho, sujeito a busca de anterioridade e disponibilidade.
+Este pacote é documentação de planejamento, não código implementado, certificação, auditoria de segurança ou autorização para operar. O repositório de partida é [payment-gateway](https://github.com/vmouradev/payment-gateway); a tentativa de acesso nesta elaboração falhou. Nenhuma estrutura de código existente foi presumida como funcional. Triway Pay é nome de trabalho, sujeito a busca de anterioridade e disponibilidade.
 
 ## Comece aqui
 

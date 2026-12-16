@@ -1,6 +1,6 @@
 # Conselho de decisões pendentes (2026-12-14)
 
-Quatro conselheiros automatizados, somente leitura, analisaram as decisões abertas do `08-estado-do-projeto.md`. **São pareceres, não decisões**: dinheiro, autorização, chaves e licenciamento exigem revisão humana (AGENTS.md), e nada aqui foi aprovado. Preços e licenças vieram de busca na web em 2026-12-14, em boa parte por resumos de terceiros, e **precisam ser conferidos nas páginas oficiais** antes de decidir. Nada aqui é parecer jurídico.
+Quatro conselheiros automatizados, somente leitura, analisaram as decisões abertas do `08-estado-do-projeto.md` (fotografia de 2026-12-14, removida na limpeza de portfólio e preservada no histórico do Git). **São pareceres, não decisões**: dinheiro, autorização, chaves e licenciamento exigem revisão humana (AGENTS.md), e nada aqui foi aprovado. Preços e licenças vieram de busca na web em 2026-12-14, em boa parte por resumos de terceiros, e **precisam ser conferidos nas páginas oficiais** antes de decidir. Nada aqui é parecer jurídico.
 
 ## 1. Ratificação dos ADRs 007 a 013
 
@@ -20,7 +20,7 @@ Ordem sugerida: constituição (também está "proposta"; ratificar ADRs sem ela
 
 Divergências encontradas e confirmadas no código: política de retry do webhook (9 tentativas, 30 s a 24 h; `WebhookRetryPolicy.cs`) e do outbox (20 tentativas, teto 3600 s; `OutboxRetryPolicy.cs`). O que o conselheiro **não** conferiu: testes, migrações, anti-SSRF, envelope de cifragem e a rota ops sem autenticação.
 
-## 2. Autenticação de usuários no portal (OIDC)
+## 2. Autenticação de usuários no app (OIDC)
 
 Hoje só existem credenciais de serviço. **Recomendação: login local de desenvolvimento atrás de uma porta já desenhada para OIDC, com Keycloak no Compose como primeiro adaptador real**; BFF com cookie (token no servidor), não token no navegador.
 

@@ -11,7 +11,7 @@ Envelope versionado: eventId, type, schemaVersion, tenantId, aggregateId, aggreg
 | RefundRequested | Payment | payment worker |
 | RefundConfirmed | Payment | notificações, audit |
 | JournalPosted | Ledger | audit, analytics |
-| DiscrepancyOpened | Reconciliation | portal, alertas |
+| DiscrepancyOpened | Reconciliation | app, alertas |
 | CheckpointPublished | Audit | verifier, auditor |
 | AuthorizationDenied | Identity/VAEP | audit, security analytics |
 

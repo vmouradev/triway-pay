@@ -1,0 +1,102 @@
+# ATENCAO: STACK DE LABORATORIO LOCAL. NAO E PRODUCAO (ADR-034, ADR-032).
+# O Host roda com ASPNETCORE_ENVIRONMENT=Development, unico modo em que o ProductionGuard deixa subir:
+# a imagem falha de proposito em Production ate existirem adaptadores reais. Somente dados sinteticos.
+# Segredos so por variavel de ambiente em tempo de execucao (scripts/lab-compose.ps1 gera todos).
+# Uso: docker compose -p triway-lab-stack -f docker-compose.lab.yml up --build -d
+name: triway-lab-stack
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+  pids_limit: 256
+  init: true
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "2" }
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    # Roda como postgres desde o inicio: o volume nomeado ja nasce com esse dono e nao precisa de CAP_CHOWN/SETUID.
+    user: postgres
+    environment:
+      POSTGRES_PASSWORD: "${LAB_PG_PASSWORD:?Defina LAB_PG_PASSWORD temporaria apenas para o laboratorio local}"
+      POSTGRES_DB: triway
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /var/run/postgresql:rw,noexec,nosuid,nodev,size=16m
+    ports:
+      - "127.0.0.1:55433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d triway"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+    cpus: 1.0
+
+  # Tarefa unica: aplica as migrations (o Host nunca migra na partida normal) e termina.
+  migrate:
+    <<: *hardening
+    image: triway-pay-host:lab
+    build: { context: ., target: host }
+    command: ["migrate"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Payments: "Host=postgres;Port=5432;Database=triway;Username=postgres;Password=${LAB_PG_PASSWORD:?}"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck: { disable: true }
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
+    mem_limit: 256m
+    cpus: 1.0
+
+  host:
+    <<: *hardening
+    image: triway-pay-host:lab
+    build: { context: ., target: host }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: "http://0.0.0.0:8080"
+      ConnectionStrings__Payments: "Host=postgres;Port=5432;Database=triway;Username=postgres;Password=${LAB_PG_PASSWORD:?}"
+      Psp__Mode: Fake
+      Psp__Provider: LocalPsp
+      # O LocalPsp divide o namespace de rede deste servico: loopback aqui e o loopback dele.
+      Psp__LocalPsp__BaseUrl: "http://127.0.0.1:5081"
+      Psp__LocalPsp__Token: "${LAB_PSP_TOKEN:?Defina LAB_PSP_TOKEN (Bearer de teste do simulador)}"
+      Webhook__Secret: "${LAB_WEBHOOK_SECRET:?Defina LAB_WEBHOOK_SECRET (minimo 32 caracteres)}"
+      # Habilita o webhook do PSP local e o ciclo local; o login local segue negado a quem nao vem de loopback.
+      App__LocalDev: "true"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    ports:
+      - "127.0.0.1:5090:8080"
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
+    mem_limit: 512m
+    cpus: 1.0
+
+  # Sem "ports": so o Host (mesmo namespace) alcanca 127.0.0.1:5081 (ADR-024). Nao publicar nem escutar em 0.0.0.0.
+  localpsp:
+    <<: *hardening
+    image: triway-pay-localpsp:lab
+    build: { context: ., target: localpsp }
+    network_mode: "service:host"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Psp__LocalPsp__Token: "${LAB_PSP_TOKEN:?}"
+      Webhook__Secret: "${LAB_WEBHOOK_SECRET:?}"
+      Webhook__Url: "http://127.0.0.1:8080/v1/psp/webhooks/localpsp"
+      Webhook__Duplicate: "false"
+    depends_on:
+      host: { condition: service_healthy }
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
+    mem_limit: 256m
+    cpus: 0.5
+
+volumes:
+  pgdata:

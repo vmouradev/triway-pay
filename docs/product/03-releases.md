@@ -2,7 +2,7 @@
 
 | Release | Conteúdo mínimo | Gate | Esforço acumulado ilustrativo |
 |---|---|---|---|
-| R0 — sandbox | PSP fake, pagamentos/estornos, ledger, idempotência, mensageria, portal mínimo, CryptoLedger inicial, testes, documentação | Dados sintéticos; CI verde; demo reproduzível | 250–400 h para MVP forte |
+| R0 — sandbox | PSP fake, pagamentos/estornos, ledger, idempotência, mensageria, app mínimo, CryptoLedger inicial, testes, documentação | Dados sintéticos; CI verde; demo reproduzível | 250–400 h para MVP forte |
 | R1 — piloto leitura | Importação autorizada de extratos, conciliação, verificador independente, copiloto read-only opcional | Contrato de piloto, segurança e privacidade revisadas; sem escrita em PSP | 500–800 h para piloto, dependendo do escopo |
 | R2 — transacional | Primeiro PSP real, checkout hospedado, billing e suporte | Aprovação jurídica/PCI aplicável, pentest, restauração, limites e homologação | Reestimar após R1; não deduzir prazo automático |
 | R3 — expansão | Multi-PSP, risk, VAEP, recurring/split conforme suporte, ERP, IA e white label | Testes de contrato e risco de cada módulo; capacidade operacional | 1.200–2.500 h como ordem de grandeza, não orçamento fechado |

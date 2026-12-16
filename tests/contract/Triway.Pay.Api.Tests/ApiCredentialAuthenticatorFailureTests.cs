@@ -4,7 +4,7 @@ using Triway.Pay.Modules.Identity.Domain;
 
 namespace Triway.Pay.Api.Tests;
 
-// Achados 3 e 4 da revisão independente (agy) do B05p.
+// Achados 3 e 4 da revisão independente do B05p.
 public sealed class ApiCredentialAuthenticatorFailureTests
 {
     private static string Token(Guid id, string format = "N") =>
