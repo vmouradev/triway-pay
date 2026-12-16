@@ -3,10 +3,11 @@
 @attribute [Authorize(Policy = AppNavigation.Webhooks)]
 @inject WebhookViews Views
 
-<Shell Title="Detalhes do webhook" WebhooksCurrent="true">
+<Shell Title="Detalhes do webhook" Description="Configuração e histórico de entregas do endpoint." WebhooksCurrent="true">
     @if (Model is { } detail)
     {
-        <section>
+        <section class="detail-panel">
+            <div class="panel-heading"><div><h2>Configuração do endpoint</h2><p>Endereço, eventos inscritos e estado atual.</p></div></div>
             <dl>
                 <dt>Endpoint</dt><dd>@detail.Endpoint.Id</dd>
                 <dt>URL</dt><dd>@detail.Endpoint.Address</dd>

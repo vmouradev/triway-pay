@@ -6,7 +6,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
     <title>@Title · Triway Pay</title>
     <style>@((MarkupString)AppStyles.Css)</style>
 </head>
@@ -16,7 +16,8 @@
     {
         <div class="login-page">
             <div class="login-card">
-                <div class="brand"><BrandMark /><span>Triway <em>Pay</em></span></div>
+                <div class="login-brand"><img src="/app/assets/triway-pay-logo.png" alt="Triway Pay" width="240" height="62" /></div>
+                <span class="login-icon"><Icon Name="shield" Size="28" /></span>
                 <main id="main" tabindex="-1">
                     <h1>@Title</h1>
                     @ChildContent
@@ -31,7 +32,7 @@
             <input type="checkbox" id="menu" class="menu-state" aria-label="Abrir menu de navegação" />
             <label for="menu" class="sidebar-backdrop" aria-hidden="true"></label>
             <aside class="sidebar">
-                <a class="brand" href="@Home" aria-label="Triway Pay, início"><BrandMark /><span>Triway <em>Pay</em></span></a>
+                <a class="brand" href="@Home" aria-label="Triway Pay, início"><img src="/app/assets/triway-pay-logo.png" alt="Triway Pay" width="176" height="46" /></a>
                 <div class="brand-caption">Painel do lojista</div>
                 @if (Navigation.LocalLogin)
                 {
@@ -41,23 +42,23 @@
                     <div class="nav-label">Operações</div>
                     @if (Http.User.HasClaim("scope", Scopes.PaymentsRead))
                     {
-                        <a class="nav-item" href="/app" aria-current="@(OverviewCurrent ? "page" : null)"><Icon Name="overview" />Visão geral</a>
+                        <a href="/app" aria-current="@(OverviewCurrent ? "page" : null)" class="nav-item"><Icon Name="overview" />Visão geral</a>
                     }
-                    <a class="nav-item" href="/app/payments" aria-current="@(PaymentsCurrent ? "page" : null)"><Icon Name="payments" />Pagamentos</a>
+                    <a href="/app/payments" aria-current="@(PaymentsCurrent ? "page" : null)" class="nav-item"><Icon Name="payments" />Pagamentos</a>
                     @if (Http.User.HasClaim("scope", Scopes.LedgerRead))
                     {
-                        <a class="nav-item" href="/app/ledger" aria-current="@(LedgerCurrent ? "page" : null)"><Icon Name="ledger" />Lançamentos</a>
+                        <a href="/app/ledger" aria-current="@(LedgerCurrent ? "page" : null)" class="nav-item"><Icon Name="ledger" />Lançamentos</a>
                     }
                     @if (Http.User.HasClaim("scope", Scopes.ReconciliationRead))
                     {
-                        <a class="nav-item" href="/app/reconciliation" aria-current="@(ReconciliationCurrent ? "page" : null)"><Icon Name="reconciliation" />Conciliação</a>
+                        <a href="/app/reconciliation" aria-current="@(ReconciliationCurrent ? "page" : null)" class="nav-item"><Icon Name="reconciliation" />Conciliação</a>
                     }
                     <div class="nav-label">Desenvolvedores</div>
                     @if (Http.User.HasClaim("scope", Scopes.WebhooksRead))
                     {
-                        <a class="nav-item" href="/app/webhooks" aria-current="@(WebhooksCurrent ? "page" : null)"><Icon Name="webhooks" />Webhooks</a>
+                        <a href="/app/webhooks" aria-current="@(WebhooksCurrent ? "page" : null)" class="nav-item"><Icon Name="webhooks" />Webhooks</a>
                     }
-                    <a class="nav-item" href="/app/docs" aria-current="@(DocsCurrent ? "page" : null)"><Icon Name="docs" />Documentação</a>
+                    <a href="/app/docs" aria-current="@(DocsCurrent ? "page" : null)" class="nav-item"><Icon Name="docs" />Documentação</a>
                 </nav>
                 <div class="sidebar-bottom">
                     <div class="sandbox-card"><Icon Name="flask" /><div><strong>Ambiente sandbox</strong><p>Dados sintéticos. Nenhum dinheiro real é movimentado.</p></div></div>
@@ -68,6 +69,7 @@
                 <header class="topbar">
                     <div class="breadcrumb">
                         <label for="menu" class="menu-button" aria-hidden="true"><Icon Name="menu" Size="20" /></label>
+                        <img class="mobile-brand-mark" src="/app/assets/triway-pay-mark.png" alt="Triway Pay" width="28" height="28" />
                         <span class="group">@Group</span><span class="sep" aria-hidden="true">/</span><strong>@Title</strong>
                     </div>
                     <div class="topbar-right">

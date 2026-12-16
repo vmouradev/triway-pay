@@ -3,7 +3,7 @@
 @attribute [Authorize(Policy = AppNavigation.Ledger)]
 @inject LedgerViews Views
 
-<Shell Title="Lançamentos contábeis" LedgerCurrent="true">
+<Shell Title="Razão" Description="Rastreabilidade de débitos e créditos, operação por operação." LedgerCurrent="true">
     @if (Model is null)
     {
         <Unavailable />
@@ -18,7 +18,9 @@
     }
     else
     {
-        <div class="table" tabindex="0" role="region" aria-label="Tabela de lançamentos">
+        <div class="panel">
+        <div class="panel-heading"><div><h2>Lançamentos contábeis</h2><p>Registros de débitos e créditos disponíveis para consulta.</p></div></div>
+        <div class="table table-in-panel" tabindex="0" role="region" aria-label="Tabela de lançamentos">
             <table>
                 <caption>Lançamentos do mais recente ao mais antigo</caption>
                 <thead>
@@ -36,6 +38,7 @@
                     }
                 </tbody>
             </table>
+        </div>
         </div>
         @if (Model.Page.NextCursor is { } cursor)
         {

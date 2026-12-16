@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../docs/api/openapi.json" LogicalName="Triway.Pay.App.openapi.json" />
+    <EmbeddedResource Include="Assets/*.png" LogicalName="Triway.Pay.App.Assets.%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Triway.Pay.Modules/Identity/Triway.Pay.Modules.Identity.csproj" />
     <ProjectReference Include="../Triway.Pay.Modules/Ledger/Triway.Pay.Modules.Ledger.csproj" />
