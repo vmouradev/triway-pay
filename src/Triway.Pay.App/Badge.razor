@@ -1,0 +1,7 @@
+<span class="badge badge-@Variant">@ChildContent</span>
+
+@code {
+    /// <summary>default, secondary, outline, success, warning, destructive ou info (padrao shadcn/ui).</summary>
+    [Parameter] public string Variant { get; set; } = "secondary";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

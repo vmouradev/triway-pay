@@ -1,10 +1,10 @@
 @if (Endpoint.Enabled)
 {
-    <strong>ATIVO</strong>
+    <Badge Variant="success">ATIVO</Badge>
 }
 else
 {
-    <strong class="uncertain">DESATIVADO</strong>
+    <Badge Variant="destructive">DESATIVADO</Badge>
     <small>@Endpoint.DisabledAt</small>
     <small>@Endpoint.Reason</small>
 }

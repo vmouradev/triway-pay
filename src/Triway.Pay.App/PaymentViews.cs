@@ -41,6 +41,19 @@ public sealed class PaymentViews(IPaymentLister lister, IPaymentReader reader,
         return $"{currency} {value}";
     }
 
+    /// <summary>Variante do Badge (padrao shadcn/ui) de cada estado; o switch sem default obriga a decidir ao criar um estado.</summary>
+    public static string Tone(PaymentState state) => state switch
+    {
+        PaymentState.Captured => "success",
+        PaymentState.Declined => "destructive",
+        PaymentState.Unknown => "warning",
+        PaymentState.Pending => "info",
+        PaymentState.Authorized => "default",
+        PaymentState.Created or PaymentState.Processing or PaymentState.PartiallyRefunded or PaymentState.Refunded => "secondary",
+        PaymentState.Expired or PaymentState.Cancelled => "outline",
+        _ => throw new ArgumentOutOfRangeException(nameof(state))
+    };
+
     public static string Label(PaymentState state) => state switch
     {
         PaymentState.Created => "Criado",
