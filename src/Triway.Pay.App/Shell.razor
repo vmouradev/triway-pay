@@ -8,40 +8,46 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@Title · Triway Pay</title>
     <style>
+        :root { color-scheme:dark; --bg:#0a0a10; --surface:#13111c; --surface-2:#1c1830; --line:#2b2542; --text:#ece9f7; --muted:#a8a3c2; --accent:#7c3aed; --accent-strong:#6d28d9; --accent-soft:#c4b5fd; --warn:#fbbf24; --info:#a5b4fc }
         * { box-sizing:border-box }
-        body { margin:0; color:#10243e; background:#f3f6f9; font:1rem/1.55 system-ui,sans-serif }
-        header { background:#081d37; color:white; border-bottom:4px solid #12ba89 }
+        body { margin:0; min-height:100vh; color:var(--text); background:radial-gradient(70rem 26rem at 50% -10rem,#24124a 0,transparent 70%),var(--bg); font:1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif }
+        ::selection { background:var(--accent); color:#fff }
+        header { background:#05050a; border-bottom:1px solid var(--line); box-shadow:0 1px 0 #7c3aed99,0 10px 28px -14px #7c3aedaa }
         nav, main, footer { width:min(72rem,92%); margin:auto }
-        nav, form { display:flex; gap:1rem; flex-wrap:wrap; align-items:center }
-        nav { padding:1rem 0 }
-        nav strong { font-size:1.35rem; margin-right:auto }
-        nav span { color:#63e5ba }
-        nav a { color:white }
-        a { color:#00634f; text-underline-offset:.2em }
-        :focus-visible { outline:3px solid #153cc3; outline-offset:3px; box-shadow:0 0 0 6px white }
-        .skip { position:absolute; top:-10rem; background:white; padding:.75rem }
+        nav, form { display:flex; gap:.5rem 1rem; flex-wrap:wrap; align-items:center }
+        nav { padding:.9rem 0 }
+        nav strong { font-size:1.4rem; letter-spacing:-.02em; margin-right:auto }
+        nav span { color:#a78bfa; background:linear-gradient(90deg,#a78bfa,#d8b4fe); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent }
+        nav a { color:var(--text); text-decoration:none; padding:.3rem .7rem; border-radius:.5rem }
+        nav a:hover { background:var(--surface-2) }
+        nav a[aria-current="page"] { background:#2e2257; color:#fff; font-weight:650 }
+        a { color:var(--accent-soft); text-underline-offset:.2em }
+        :focus-visible { outline:3px solid var(--accent-soft); outline-offset:3px; box-shadow:0 0 0 6px var(--bg) }
+        .skip { position:absolute; top:-10rem; background:var(--text); color:var(--bg); padding:.75rem; border-radius:.4rem }
         .skip:focus { top:.5rem; left:.5rem }
-        main { padding:2rem 0 }
+        main { padding:2.25rem 0 2rem }
         h1,h2,p { margin:0 0 1rem }
-        h1 { font-size:clamp(1.6rem,4vw,2.25rem); letter-spacing:-.035em }
-        section, .table { background:white; border:1px solid #cbd6e1; border-radius:.75rem; padding:1.25rem; overflow-wrap:anywhere }
+        h1 { font-size:clamp(1.7rem,4vw,2.4rem); letter-spacing:-.035em; line-height:1.15 }
+        section, .table { background:var(--surface); border:1px solid var(--line); border-radius:.9rem; padding:1.25rem; overflow-wrap:anywhere; box-shadow:0 1px 0 #ffffff0d inset,0 18px 40px -28px #000 }
         .table { overflow-x:auto; padding:0; margin:1.5rem 0 }
         table { width:100%; border-collapse:collapse; text-align:left; min-width:43rem }
         caption { text-align:left; font-weight:700; padding:1rem }
-        th,td { padding:.9rem 1rem; border-top:1px solid #dce4ed; vertical-align:top }
-        th { background:#e6eef5; font-size:.9rem }
-        td:first-child { width:30%; font: .95rem/1.6 monospace }
+        th,td { padding:.9rem 1rem; border-top:1px solid var(--line); vertical-align:top }
+        th { background:var(--surface-2); font-size:.9rem }
+        tbody tr:hover td { background:#181426 }
+        td:first-child { width:30%; font:.95rem/1.6 ui-monospace,SFMono-Regular,Consolas,monospace }
         td:last-child { white-space:nowrap; font-variant-numeric:tabular-nums }
         .hooks td { overflow-wrap:anywhere; white-space:normal }
-        small { display:block; max-width:30ch }
-        .uncertain { color:#864100 }
-        .pending { color:#184997 }
+        small { display:block; max-width:30ch; color:var(--muted) }
+        .uncertain { color:var(--warn) }
+        .pending { color:var(--info) }
         dt,label { font-weight:650 }
-        dd { margin:0 0 1rem }
-        button,select { font:inherit; border:1px solid #576b7c; border-radius:.45rem; padding:.55rem .9rem; background:white; color:inherit; max-width:100% }
-        button { background:#00634f; border-color:#00634f; color:white; cursor:pointer; font-weight:650 }
-        button:hover { background:#004b3b }
-        footer { border-top:1px solid #bbcbd9; padding:1rem 0; color:#40546b }
+        dd { margin:0 0 1rem; color:var(--muted) }
+        button,select { font:inherit; border:1px solid #7a72a3; border-radius:.5rem; padding:.55rem .9rem; background:var(--surface-2); color:var(--text); max-width:100% }
+        button { background:var(--accent); border-color:var(--accent); color:#fff; cursor:pointer; font-weight:650 }
+        button:hover { background:var(--accent-strong); border-color:var(--accent-strong) }
+        footer { border-top:1px solid var(--line); padding:1rem 0 2rem; color:var(--muted) }
+        @@media (prefers-reduced-motion:no-preference) { a, button, nav a { transition:background-color .15s,color .15s,border-color .15s } }
     </style>
 </head>
 <body>
