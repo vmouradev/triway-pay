@@ -7,11 +7,11 @@
     @if (Model is { } payment)
     {
         <section class="detail-panel">
-            <div class="panel-heading"><div><h2>Informações do pagamento</h2><p>Dados disponíveis para consulta.</p></div></div>
+            <div class="panel-heading"><div><h2>Informações do pagamento</h2></div></div>
             <dl>
-                <dt>Identificador</dt><dd>@payment.Id</dd>
+                <dt>Identificador</dt><dd class="table-id" title="@payment.Id">@payment.Id</dd>
                 <dt>Estado</dt><dd><Status State="payment.State" /></dd>
-                <dt>Valor</dt><dd>@PaymentViews.Amount(payment.AmountMinor, payment.Currency)</dd>
+                <dt>Valor</dt><dd class="numeric">@PaymentViews.Amount(payment.AmountMinor, payment.Currency)</dd>
                 <dt>Criação</dt><dd>@PaymentViews.Date(payment.CreatedAt)</dd>
                 @if (payment.ChangedAt is { } changed)
                 {

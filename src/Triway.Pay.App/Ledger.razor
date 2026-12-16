@@ -3,7 +3,7 @@
 @attribute [Authorize(Policy = AppNavigation.Ledger)]
 @inject LedgerViews Views
 
-<Shell Title="Razão" Description="Rastreabilidade de débitos e créditos, operação por operação." LedgerCurrent="true">
+<Shell Title="Razão" LedgerCurrent="true">
     @if (Model is null)
     {
         <Unavailable />
@@ -14,12 +14,12 @@
     }
     else if (Model.Page.Items.Count == 0)
     {
-        <section>Nenhum lançamento encontrado.</section>
+        <EmptyState Title="Nenhum lançamento encontrado." Description="Não há lançamentos disponíveis nesta consulta." />
     }
     else
     {
         <div class="panel">
-        <div class="panel-heading"><div><h2>Lançamentos contábeis</h2><p>Registros de débitos e créditos disponíveis para consulta.</p></div></div>
+        <div class="panel-heading"><div><h2>Lançamentos contábeis</h2></div></div>
         <div class="table table-in-panel" tabindex="0" role="region" aria-label="Tabela de lançamentos">
             <table>
                 <caption>Lançamentos do mais recente ao mais antigo</caption>
@@ -30,10 +30,10 @@
                     @foreach (var item in Model.Page.Items)
                     {
                         <tr>
-                            <td><a href="/app/ledger/@item.Id">@item.Id</a></td>
+                            <td class="table-id"><a title="@item.Id" href="/app/ledger/@item.Id">@item.Id</a></td>
                             <td>@AppViews.Date(item.PostedAt)</td>
                             <td>@item.Currency</td>
-                            <td>@(item.ReversesJournalId?.ToString() ?? "—")</td>
+                            <td class="table-id" title="@(item.ReversesJournalId?.ToString() ?? "—")">@(item.ReversesJournalId?.ToString() ?? "—")</td>
                         </tr>
                     }
                 </tbody>

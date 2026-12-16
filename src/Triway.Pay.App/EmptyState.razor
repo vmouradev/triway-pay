@@ -1,0 +1,12 @@
+<section class="empty-state" aria-labelledby="empty-state-title">
+    <div>
+        <span class="empty-state-icon"><Icon Name="empty" Size="22" /></span>
+        <h2 id="empty-state-title">@Title</h2>
+        <p>@Description</p>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Description { get; set; } = "";
+}
