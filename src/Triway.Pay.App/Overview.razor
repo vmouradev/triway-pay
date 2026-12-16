@@ -3,8 +3,7 @@
 @attribute [Authorize(Policy = AppNavigation.Payments)]
 @inject PaymentViews Views
 
-<Shell Title="Visão geral" OverviewCurrent="true">
-    <p>Os valores são do ambiente atual.</p>
+<Shell Title="Visão geral" Description="Os valores são do ambiente atual." OverviewCurrent="true">
     @if (Model is null)
     {
         <Unavailable />
