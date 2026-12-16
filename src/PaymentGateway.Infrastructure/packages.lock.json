@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "paymentgateway.application": {
+        "type": "Project",
+        "dependencies": {
+          "PaymentGateway.Domain": "[1.0.0, )"
+        }
+      },
+      "paymentgateway.domain": {
+        "type": "Project"
+      }
+    }
+  }
+}

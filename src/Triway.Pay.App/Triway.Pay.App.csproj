@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../docs/api/openapi.json" LogicalName="Triway.Pay.App.openapi.json" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Triway.Pay.Modules/Identity/Triway.Pay.Modules.Identity.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Ledger/Triway.Pay.Modules.Ledger.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Payments/Triway.Pay.Modules.Payments.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Reconciliation/Triway.Pay.Modules.Reconciliation.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Webhooks/Triway.Pay.Modules.Webhooks.csproj" />
+    <ProjectReference Include="../Triway.Pay.SharedKernel/Triway.Pay.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

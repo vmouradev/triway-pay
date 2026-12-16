@@ -1,0 +1,73 @@
+@page "/app"
+@using Triway.Pay.Modules.Payments.Application
+@attribute [Authorize(Policy = AppNavigation.Payments)]
+@inject PaymentViews Views
+
+<Shell Title="Visão geral" OverviewCurrent="true">
+    <p>Os valores são do ambiente atual.</p>
+    @if (Model is null)
+    {
+        <Unavailable />
+    }
+    else
+    {
+        <p>Atualizado em @AppViews.Date(Model.UpdatedAt)</p>
+        @if (Model.Counts.Values.All(count => count == 0))
+        {
+            <section>Nenhum pagamento ainda</section>
+        }
+        else
+        {
+            <section>
+                <h2>Pagamentos no estado Capturado, por moeda</h2>
+                <p>Não inclui pagamentos estornados ou estornados em parte.</p>
+                @if (Model.CapturedMinor.Count == 0)
+                {
+                    <p>Nenhum pagamento no estado Capturado.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var (currency, minor) in Model.CapturedMinor)
+                        {
+                            <li>@PaymentViews.Amount(minor, currency)</li>
+                        }
+                    </ul>
+                }
+            </section>
+            <div class="table" tabindex="0" role="region" aria-label="Resumo de pagamentos">
+                <table>
+                    <caption>Pagamentos por estado</caption>
+                    <thead>
+                        <tr><th scope="col">Estado</th><th scope="col">Quantidade</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (state, count) in Model.Counts)
+                        {
+                            <tr>
+                                <th scope="row">
+                                    @if (state is PaymentState.Pending or PaymentState.Unknown)
+                                    {
+                                        <a href="/app/payments?state=@state">@PaymentViews.Label(state)</a>
+                                        <small class="uncertain">Requer atenção</small>
+                                    }
+                                    else
+                                    {
+                                        @PaymentViews.Label(state)
+                                    }
+                                </th>
+                                <td>@count</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</Shell>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private PaymentOverview? Model;
+    protected override async Task OnInitializedAsync() => Model = await Views.OverviewAsync(Http);
+}

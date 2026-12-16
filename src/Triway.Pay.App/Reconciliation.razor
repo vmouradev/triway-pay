@@ -1,0 +1,67 @@
+@page "/app/reconciliation"
+@attribute [Authorize(Policy = AppNavigation.Reconciliation)]
+@inject ReconciliationViews Views
+
+<Shell Title="Conciliação" ReconciliationCurrent="true">
+    <ReconciliationNotice />
+    <form method="get" action="/app/reconciliation">
+        <label for="state">Estado do caso</label>
+        <select name="state" id="state">
+            <option value="">Todos os estados</option>
+            <option value="InReview" selected="@(Model?.State == "InReview")">Em revisão</option>
+            <option value="Resolved" selected="@(Model?.State == "Resolved")">Resolvido</option>
+        </select>
+        <button type="submit">Filtrar</button>
+        <a href="/app/reconciliation">Limpar filtro</a>
+    </form>
+    @if (Model is null)
+    {
+        <Unavailable />
+    }
+    else if (Model.Page is null)
+    {
+        <section role="alert">Filtro inválido ou página expirada. Recomece a consulta usando o formulário.</section>
+    }
+    else if (Model.Page.Items.Count == 0)
+    {
+        <section>Nenhum caso encontrado para esta consulta.</section>
+    }
+    else
+    {
+        <div class="table" tabindex="0" role="region" aria-label="Tabela de casos de conciliação">
+            <table>
+                <caption>Casos de conciliação</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Caso</th><th scope="col">Referência</th><th scope="col">Divergência</th>
+                        <th scope="col">Estado</th><th scope="col">Decisão</th><th scope="col">Ajuste registrado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Page.Items)
+                    {
+                        <tr>
+                            <td><a href="/app/reconciliation/@item.Id">@item.Id</a></td>
+                            <td>@item.Reference</td>
+                            <td>@ReconciliationViews.Kind(item.Kind)</td>
+                            <td>@(item.State == "InReview" ? "Em revisão" : "Resolvido")</td>
+                            <td>@(item.Decision ?? "—")</td>
+                            <td>@(item.AmountMinor is long amount && item.Currency is string currency
+                                ? PaymentViews.Amount(amount, currency) : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Next is { } next)
+        {
+            <a rel="next" href="@next">Próxima página →</a>
+        }
+    }
+</Shell>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private ReconciliationListView? Model;
+    protected override async Task OnInitializedAsync() => Model = await Views.ListAsync(Http);
+}

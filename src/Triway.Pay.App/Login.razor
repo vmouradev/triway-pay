@@ -1,0 +1,15 @@
+<Shell Title="Acesso local" Login="true">
+    <section>
+        <h2>App do lojista</h2>
+        <p>Entre como visitante com acesso de leitura aos pagamentos do lojista de teste.</p>
+        <p>Disponível apenas nesta máquina em desenvolvimento. A sessão dura até 15 minutos.</p>
+        <form method="post" action="/app/login">
+            <input type="hidden" name="__RequestVerificationToken" value="@Token" />
+            <button type="submit">Entrar no app</button>
+        </form>
+    </section>
+</Shell>
+
+@code {
+    [Parameter, EditorRequired] public string Token { get; set; } = "";
+}

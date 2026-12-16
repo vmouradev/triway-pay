@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Triway.Pay.Modules/Connect.LocalPsp/Triway.Pay.Modules.Connect.LocalPsp.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Reconciliation/Triway.Pay.Modules.Reconciliation.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Audit/Triway.Pay.Modules.Audit.csproj" />
+    <ProjectReference Include="../Triway.Pay.App/Triway.Pay.App.csproj" />
+    <ProjectReference Include="../Triway.Pay.Api/Triway.Pay.Api.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Identity.LocalDev/Triway.Pay.Modules.Identity.LocalDev.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Payments.Persistence/Triway.Pay.Modules.Payments.Persistence.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Webhooks/Triway.Pay.Modules.Webhooks.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Webhooks.Http/Triway.Pay.Modules.Webhooks.Http.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Webhooks.Vault/Triway.Pay.Modules.Webhooks.Vault.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Ai.OpenAi/Triway.Pay.Modules.Ai.OpenAi.csproj" />
+  </ItemGroup>
+</Project>

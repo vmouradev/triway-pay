@@ -1,0 +1,88 @@
+@page "/app/webhooks/{Id:guid}"
+@using Microsoft.AspNetCore.Components.Forms
+@attribute [Authorize(Policy = AppNavigation.Webhooks)]
+@inject WebhookViews Views
+
+<Shell Title="Detalhes do webhook" WebhooksCurrent="true">
+    @if (Model is { } detail)
+    {
+        <section>
+            <dl>
+                <dt>Endpoint</dt><dd>@detail.Endpoint.Id</dd>
+                <dt>URL</dt><dd>@detail.Endpoint.Address</dd>
+                <dt>Eventos assinados</dt><dd>@detail.Endpoint.Events</dd>
+                <dt>Estado</dt><dd><EndpointStatus Endpoint="detail.Endpoint" /></dd>
+            </dl>
+            @if (Http.Request.Query["enable"] == "ok" && detail.Endpoint.Enabled)
+            {
+                <p role="status">O endpoint está ativo.</p>
+            }
+            else if (Http.Request.Query["enable"] == "error")
+            {
+                <p role="alert">Não foi possível confirmar a reativação. Confira o estado do endpoint.</p>
+            }
+            @if (detail.Endpoint.CanEnable(Http.User))
+            {
+                <form method="post" action="/app/webhooks/@Id/enable">
+                    <AntiforgeryToken />
+                    <p>Corrija o receptor antes de reativar o endpoint.</p>
+                    <button type="submit">Reativar endpoint</button>
+                </form>
+            }
+        </section>
+        @if (detail.Items is null)
+        {
+            <section role="alert">Página inválida. <a href="/app/webhooks/@Id">Recomece a consulta de entregas</a>.</section>
+        }
+        else if (detail.Items.Length == 0)
+        {
+            <section>Nenhuma entrega encontrada.</section>
+        }
+        else
+        {
+            <div class="table hooks" tabindex="0" role="region" aria-label="Entregas de webhook">
+                <table>
+                    <caption>Entregas da mais recente à mais antiga</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Entrega</th><th scope="col">Estado</th><th scope="col">Tentativas</th>
+                            <th scope="col">Próxima tentativa</th><th scope="col">Último resultado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in detail.Items)
+                        {
+                            <tr>
+                                <td>@item.Id</td>
+                                <td><span aria-hidden="true">@item.Icon</span> @item.State</td>
+                                <td>@item.Attempts</td>
+                                <td>@item.NextAttempt</td>
+                                <td>@item.Result</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (detail.Next is { } next)
+            {
+                <p><a rel="next" href="@next">Próxima página →</a></p>
+            }
+        }
+    }
+    else if (Views.Unavailable)
+    {
+        <Unavailable />
+    }
+    else
+    {
+        <p>Endpoint não encontrado.</p>
+    }
+    <a href="/app/webhooks">Voltar aos webhooks</a>
+</Shell>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    private WebhookDetailView? Model;
+    protected override async Task OnInitializedAsync() => Model = await Views.DetailAsync(Http, Id);
+}

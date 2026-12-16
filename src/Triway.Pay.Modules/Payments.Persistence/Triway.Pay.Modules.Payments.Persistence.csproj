@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Reconciliation/Triway.Pay.Modules.Reconciliation.csproj" />
+    <ProjectReference Include="../Audit/Triway.Pay.Modules.Audit.csproj" />
+    <ProjectReference Include="..\Payments\Triway.Pay.Modules.Payments.csproj" />
+    <ProjectReference Include="../Ledger/Triway.Pay.Modules.Ledger.csproj" />
+    <ProjectReference Include="../Webhooks/Triway.Pay.Modules.Webhooks.csproj" />
+    <ProjectReference Include="..\..\Triway.Pay.SharedKernel\Triway.Pay.SharedKernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Triway.Pay.Modules.Payments.Persistence.Tests" />
+  </ItemGroup>
+
+</Project>

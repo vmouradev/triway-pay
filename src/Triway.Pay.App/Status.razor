@@ -1,0 +1,18 @@
+@switch (State)
+{
+    case PaymentState.Unknown:
+        <strong class="uncertain"><span aria-hidden="true">⚠</span> Resultado incerto</strong>
+        <small>Aguardando confirmação do provedor. Por segurança, não repita a cobrança.</small>
+        break;
+    case PaymentState.Pending:
+        <strong class="pending"><span aria-hidden="true">◷</span> Pendente</strong>
+        <small>O pagamento ainda aguarda conclusão.</small>
+        break;
+    default:
+        @PaymentViews.Label(State)
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired] public PaymentState State { get; set; }
+}

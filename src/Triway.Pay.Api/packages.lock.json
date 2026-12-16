@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "triway.pay.modules.audit": {
+        "type": "Project",
+        "dependencies": {
+          "Triway.Pay.SharedKernel": "[1.0.0, )"
+        }
+      },
+      "triway.pay.modules.connect": {
+        "type": "Project",
+        "dependencies": {
+          "Triway.Pay.Modules.Identity": "[1.0.0, )",
+          "Triway.Pay.SharedKernel": "[1.0.0, )"
+        }
+      },
+      "triway.pay.modules.identity": {
+        "type": "Project"
+      },
+      "triway.pay.modules.ledger": {
+        "type": "Project",
+        "dependencies": {
+          "Triway.Pay.Modules.Identity": "[1.0.0, )",
+          "Triway.Pay.SharedKernel": "[1.0.0, )"
+        }
+      },
+      "triway.pay.modules.payments": {
+        "type": "Project",
+        "dependencies": {
+          "Triway.Pay.Modules.Connect": "[1.0.0, )",
+          "Triway.Pay.Modules.Identity": "[1.0.0, )",
+          "Triway.Pay.SharedKernel": "[1.0.0, )"
+        }
+      },
+      "triway.pay.modules.reconciliation": {
+        "type": "Project"
+      },
+      "triway.pay.modules.webhooks": {
+        "type": "Project",
+        "dependencies": {
+          "Triway.Pay.SharedKernel": "[1.0.0, )"
+        }
+      },
+      "triway.pay.sharedkernel": {
+        "type": "Project"
+      }
+    }
+  }
+}
