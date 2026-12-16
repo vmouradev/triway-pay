@@ -80,7 +80,7 @@ public sealed class DestinationPolicyTests
         Assert.Empty(dns.Requests);
     }
 
-    // Achados da revisão independente (agy) do B11a: contornos de userinfo, zone ID e literais IPv4 disfarçados.
+    // Achados da revisão independente do B11a: contornos de userinfo, zone ID e literais IPv4 disfarçados.
     [Theory]
     [InlineData(" https://user:pass@hooks.example/")]
     [InlineData("\thttps://user:pass@hooks.example/")]

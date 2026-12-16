@@ -3,7 +3,7 @@ using Triway.Pay.Modules.Identity.Domain;
 
 namespace Triway.Pay.Modules.Payments.Persistence.Tests;
 
-// Achado 2 da revisão independente (agy) do B05p: a inserção não pode descartar RevokedAt em silêncio.
+// Achado 2 da revisão independente do B05p: a inserção não pode descartar RevokedAt em silêncio.
 public sealed class ApiCredentialStoreReviewTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
     [Fact]

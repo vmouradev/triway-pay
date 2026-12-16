@@ -317,7 +317,7 @@ public sealed class HostTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"/v1/payments/{Guid.NewGuid()}")).StatusCode);
         await app.StopAsync();
     }
-    // Ressalvas 1, 2 e 4 da revisão independente (agy) do Host.
+    // Ressalvas 1, 2 e 4 da revisão independente do Host.
     [Theory]
     [InlineData("isto-nao-e-uma-connection-string")]
     [InlineData("Host=db;Port=nao-e-numero;Password=segredo123")]
