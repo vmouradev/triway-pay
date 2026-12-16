@@ -2,19 +2,19 @@
 @attribute [Authorize(Policy = AppNavigation.Reconciliation)]
 @inject ReconciliationViews Views
 
-<Shell Title="Conciliação" Description="Compare movimentações e acompanhe divergências financeiras." ReconciliationCurrent="true">
+<Shell Title="Conciliação" ReconciliationCurrent="true">
     <ReconciliationNotice />
     <div class="panel">
-    <div class="panel-heading"><div><h2>Casos de conciliação</h2><p>Acompanhe o estado das correspondências disponíveis.</p></div></div>
+    <div class="panel-heading"><div><h2>Casos de conciliação</h2></div></div>
     <form class="filter-panel" method="get" action="/app/reconciliation">
-        <label for="state">Estado do caso</label>
+        <div class="filter-field"><label for="state">Estado do caso</label>
         <select name="state" id="state">
             <option value="">Todos os estados</option>
             <option value="InReview" selected="@(Model?.State == "InReview")">Em revisão</option>
             <option value="Resolved" selected="@(Model?.State == "Resolved")">Resolvido</option>
-        </select>
+        </select></div>
         <button type="submit">Filtrar</button>
-        <a href="/app/reconciliation">Limpar filtro</a>
+        <a class="filter-clear" href="/app/reconciliation">Limpar filtro</a>
     </form>
     @if (Model is null)
     {
@@ -26,7 +26,7 @@
     }
     else if (Model.Page.Items.Count == 0)
     {
-        <section>Nenhum caso encontrado para esta consulta.</section>
+        <EmptyState Title="Nenhum caso encontrado para esta consulta." Description="Confira o estado selecionado ou limpe o filtro." />
     }
     else
     {
@@ -43,12 +43,12 @@
                     @foreach (var item in Model.Page.Items)
                     {
                         <tr>
-                            <td><a href="/app/reconciliation/@item.Id">@item.Id</a></td>
+                            <td class="table-id"><a title="@item.Id" href="/app/reconciliation/@item.Id">@item.Id</a></td>
                             <td>@item.Reference</td>
                             <td>@ReconciliationViews.Kind(item.Kind)</td>
                             <td><Badge Variant="@(item.State == "InReview" ? "warning" : "success")">@(item.State == "InReview" ? "Em revisão" : "Resolvido")</Badge></td>
                             <td>@(item.Decision ?? "—")</td>
-                            <td>@(item.AmountMinor is long amount && item.Currency is string currency
+                            <td class="numeric">@(item.AmountMinor is long amount && item.Currency is string currency
                                 ? PaymentViews.Amount(amount, currency) : "—")</td>
                         </tr>
                     }

@@ -2,11 +2,11 @@
 @attribute [Authorize(Policy = AppNavigation.Payments)]
 @inject PaymentViews Views
 
-<Shell Title="Pagamentos" Description="Consulte e acompanhe todos os pagamentos da sua conta." PaymentsCurrent="true">
+<Shell Title="Pagamentos" PaymentsCurrent="true">
     <div class="panel">
-    <div class="panel-heading"><div><h2>Todos os pagamentos</h2><p>Consulte os pagamentos e acompanhe o estado de cada operação.</p></div></div>
+    <div class="panel-heading"><div><h2>Todos os pagamentos</h2></div></div>
     <form class="filter-panel" method="get" action="/app/payments">
-        <label for="state">Estado do pagamento</label>
+        <div class="filter-field"><label for="state">Estado do pagamento</label>
         <select name="state" id="state">
             <option value="">Todos os estados</option>
             @foreach (var state in Enum.GetValues<PaymentState>())
@@ -15,9 +15,9 @@
                     @PaymentViews.Label(state)
                 </option>
             }
-        </select>
+        </select></div>
         <button type="submit">Filtrar</button>
-        <a href="/app/payments">Limpar filtro</a>
+        <a class="filter-clear" href="/app/payments">Limpar filtro</a>
     </form>
     @if (Model is null)
     {
@@ -29,7 +29,7 @@
     }
     else if (Model.Page.Items.Count == 0)
     {
-        <section>Nenhum pagamento encontrado para esta consulta.</section>
+        <EmptyState Title="Nenhum pagamento encontrado para esta consulta." Description="Confira o estado selecionado ou limpe o filtro." />
     }
     else
     {
@@ -37,16 +37,16 @@
             <table>
                 <caption>Pagamentos do mais recente ao mais antigo</caption>
                 <thead>
-                    <tr><th scope="col">Pagamento</th><th scope="col">Criação</th><th scope="col">Estado</th><th scope="col">Valor</th></tr>
+                    <tr><th scope="col">Pagamento</th><th scope="col">Criação</th><th scope="col">Estado</th><th scope="col" class="numeric">Valor</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var item in Model.Page.Items)
                     {
                         <tr>
-                            <td><a href="/app/payments/@item.Id">@item.Id</a></td>
+                            <td class="table-id"><a title="@item.Id" href="/app/payments/@item.Id">@item.Id</a></td>
                             <td>@PaymentViews.Date(item.CreatedAt)</td>
                             <td><Status State="item.State" /></td>
-                            <td>@PaymentViews.Amount(item.AmountMinor, item.Currency)</td>
+                            <td class="numeric">@PaymentViews.Amount(item.AmountMinor, item.Currency)</td>
                         </tr>
                     }
                 </tbody>

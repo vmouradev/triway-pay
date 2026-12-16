@@ -3,14 +3,14 @@
 @attribute [Authorize(Policy = AppNavigation.Reconciliation)]
 @inject ReconciliationViews Views
 
-<Shell Title="Detalhes do caso de conciliação" Description="Consulte os dados e as linhas associadas ao caso.">
+<Shell Title="Detalhes do caso de conciliação">
     <ReconciliationNotice />
     @if (Model is { } review)
     {
         <section class="detail-panel">
-            <div class="panel-heading"><div><h2>Informações da conciliação</h2><p>Dados disponíveis para análise do caso.</p></div></div>
+            <div class="panel-heading"><div><h2>Informações da conciliação</h2></div></div>
             <dl>
-                <dt>Identificador</dt><dd>@Id</dd>
+                <dt>Identificador</dt><dd class="table-id" title="@Id">@Id</dd>
                 <dt>Referência</dt><dd>@review.Case.Reference</dd>
                 <dt>Divergência</dt><dd>@ReconciliationViews.Kind(review.Kind.ToString())</dd>
             </dl>
@@ -27,7 +27,7 @@
                         <tr>
                             <td>@line.Evidence.Line</td>
                             <td>@line.Date.ToString("dd'/'MM'/'yyyy")</td>
-                            <td>@PaymentViews.Amount(line.AmountMinor, line.Currency)</td>
+                            <td class="numeric">@PaymentViews.Amount(line.AmountMinor, line.Currency)</td>
                         </tr>
                     }
                 </tbody>

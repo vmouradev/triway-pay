@@ -7,9 +7,9 @@
     @if (Model is { } detail)
     {
         <section class="detail-panel">
-            <div class="panel-heading"><div><h2>Configuração do endpoint</h2><p>Endereço, eventos inscritos e estado atual.</p></div></div>
+            <div class="panel-heading"><div><h2>Configuração do endpoint</h2></div></div>
             <dl>
-                <dt>Endpoint</dt><dd>@detail.Endpoint.Id</dd>
+                <dt>Endpoint</dt><dd class="table-id" title="@detail.Endpoint.Id">@detail.Endpoint.Id</dd>
                 <dt>URL</dt><dd>@detail.Endpoint.Address</dd>
                 <dt>Eventos assinados</dt><dd>@detail.Endpoint.Events</dd>
                 <dt>Estado</dt><dd><EndpointStatus Endpoint="detail.Endpoint" /></dd>
@@ -37,7 +37,7 @@
         }
         else if (detail.Items.Length == 0)
         {
-            <section>Nenhuma entrega encontrada.</section>
+            <EmptyState Title="Nenhuma entrega encontrada." Description="Não há entregas para exibir nesta consulta." />
         }
         else
         {
@@ -54,9 +54,9 @@
                         @foreach (var item in detail.Items)
                         {
                             <tr>
-                                <td>@item.Id</td>
-                                <td><span aria-hidden="true">@item.Icon</span> @item.State</td>
-                                <td>@item.Attempts</td>
+                                <td class="table-id" title="@item.Id">@item.Id</td>
+                                <td><Badge Variant="secondary"><span aria-hidden="true">@item.Icon</span> @item.State</Badge></td>
+                                <td class="numeric">@item.Attempts</td>
                                 <td>@item.NextAttempt</td>
                                 <td>@item.Result</td>
                             </tr>
