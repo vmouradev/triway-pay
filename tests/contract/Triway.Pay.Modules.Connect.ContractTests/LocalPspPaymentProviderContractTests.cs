@@ -1,15 +1,17 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Triway.Pay.LocalPsp;
 using Triway.Pay.Modules.Connect.Contracts;
 using Triway.Pay.Modules.Connect.LocalPsp;
 
-namespace Triway.Pay.Modules.Connect.Tests;
+namespace Triway.Pay.Modules.Connect.ContractTests;
 
-public sealed class LocalPspPaymentProviderContractTests : PaymentProviderContractTests, IAsyncLifetime
+public sealed class LocalPspPaymentProviderContractTests : IPaymentProviderContract, IAsyncLifetime
 {
     private readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private readonly HttpClient client = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
@@ -29,8 +31,18 @@ public sealed class LocalPspPaymentProviderContractTests : PaymentProviderContra
         await app.DisposeAsync();
     }
 
-    protected override IPaymentProvider CreateProvider() => new LocalPspPaymentProvider(client, token);
-    protected override long CapturableAmount => 1000;
+    protected override Scenario CreateScenario() =>
+        new(CreateProvider(), CountEffects, CreateWithTransportFailure);
+
+    private IPaymentProvider CreateProvider() => new LocalPspPaymentProvider(client, token);
+    private long CountEffects() => app.Services.GetRequiredService<ConcurrentDictionary<Guid, Account>>()
+        .Values.Sum(account => account.AppliedEffects);
+
+    private async Task<ProviderResult> CreateWithTransportFailure(OperationKey key)
+    {
+        using var http = new HttpClient(new Failure(0)) { BaseAddress = client.BaseAddress };
+        return await new LocalPspPaymentProvider(http, token).Create(key, Brl(105));
+    }
 
     [Theory]
     [InlineData(103, ProviderStatus.Captured)]

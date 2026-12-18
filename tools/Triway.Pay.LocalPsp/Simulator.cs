@@ -50,6 +50,7 @@ public static class Simulator
             builder.Services.AddHostedService(_ => sender);
         }
         var accounts = new ConcurrentDictionary<Guid, Account>();
+        builder.Services.AddSingleton(accounts);
         var app = builder.Build();
         app.UseStatusCodePages(ctx => ctx.HttpContext.Response.WriteAsJsonAsync(new { error = "invalid_request" }));
         app.Use(async (context, next) =>
