@@ -59,6 +59,42 @@ Saída (resumida): `[PASS] S1 ...`, linhas `ok`/`FAIL` por verificação e uma l
 
 Limites das invariantes: I1, I2 e parte de I3 são também garantidas por triggers e restrições do banco, então o laboratório confirma a garantia, não a substitui. I4 conta estornos em voo (`Requested`, `Processing`, `Pending`, `Unknown`) como reservados. A prova criptográfica da trilha (Merkle, assinatura) não é refeita aqui; use `tools/Triway.Pay.AuditVerify`.
 
+## Sobrecarga e quedas de dependência
+
+Regra: uma criação de pagamento nunca é recusada por sobrecarga. Ela espera numa fila limitada e só devolve o `202` depois do commit. Leituras (`GET`) podem esperar e, no limite, receber `503` com `Retry-After: 1`.
+
+| Chave | Padrão | Efeito |
+| --- | --- | --- |
+| `Admission:MaxInFlight` | ausente (sem limite) | Máximo de `GET` simultâneos por instância. Escritas e `/health` ficam fora do limite. |
+| `Admission:MaxQueue` | maior entre 2 e `MaxInFlight` | Máximo de `GET` aguardando vaga. |
+| `Admission:QueueTimeoutMs` | 1000 | Prazo de espera por uma vaga antes do `503`. |
+
+Cada valor aceita inteiros de 1 a 100000. Valor inválido impede o Host de subir. Cada credencial ocupa no máximo metade da fila de espera.
+
+Quando o Postgres cai ou fica indisponível, a API responde `503` com `Retry-After: 1` (nunca `401` para uma credencial válida nem `500`). Repetir a chamada com a mesma `Idempotency-Key` é seguro. O lote de criação falha inteiro de uma vez, sem repetir item por item contra um banco fora do ar.
+
+### Journal durável de ingestão (NATS JetStream)
+
+Desligado por padrão. Com `PaymentIngest:Journal:Enabled=true`, uma queda transitória do Postgres não recusa mais criações: o `POST /v1/payments` grava o pedido no journal e só devolve `202` depois da confirmação (`PubAck`) do NATS, com `fsync` a cada escrita (`sync_interval: always`, ver `scripts/lab-nats.conf`). Quando o banco volta, o worker (`PaymentIngestDrainService`) grava no Postgres de forma idempotente.
+
+| Chave | Padrão | Efeito |
+| --- | --- | --- |
+| `PaymentIngest:Journal:Enabled` | `false` | Liga o journal e o drenador. |
+| `PaymentIngest:Journal:BreakerSeconds` | 2 (1 a 60) | Tempo com o caminho do banco aberto antes de uma nova sonda. |
+| `PaymentIngest:Journal:Nats:Url` | obrigatória | `nats://` ou `tls://`. |
+| `PaymentIngest:Journal:Nats:MaxBytes` | 268435456 | Teto do stream. Cheio, a criação recebe `503` (último recurso, nada é descartado). |
+| `Credentials:OutageGraceSeconds` | ausente (desligado), 1 a 3600 | Só durante a queda do banco, aceita por até N segundos uma credencial já autenticada antes. Credencial revogada ou com segredo errado nunca é aceita. |
+
+Contrapartida de segurança: com `Credentials:OutageGraceSeconds` ligado, uma chave revogada continua válida por até N segundos, apenas enquanto o Postgres estiver fora. Com o banco no ar a revogação é imediata, como sempre.
+
+Janela de consistência: um pagamento aceito pelo journal responde `404` em `GET /v1/payments/{id}` até ser drenado. Conflitos (mesma chave, corpo diferente) e pedidos recusados por política vão para o stream de rejeitados (`<stream>_DLQ`) com o motivo; o `202` indica aceitação para processamento. O stream roda com 1 réplica no laboratório, o que não protege contra perda do disco.
+
+Subir o NATS no laboratório: `docker compose --profile journal ...` (o serviço `nats` não sobe sem o perfil).
+
+Cliente morto sem fechar o socket (`docker kill`, queda de rede) deixa no Postgres uma transação aberta que segura linhas por cerca de 2 h. Foi o que travou o outbox no teste de queda do Host. Por isso o Postgres do laboratório sobe com `idle_in_transaction_session_timeout=60000` e keepalive de TCP agressivo (`tcp_keepalives_idle=20`, `interval=5`, `count=3`). Qualquer banco real precisa dos mesmos ajustes.
+
+Para reproduzir: derrube o Postgres no meio da carga (`docker kill`), reinicie e confira que toda criação aceita (`202`) existe no banco, que a fila drena e que o verificador de invariantes fecha.
+
 ## O que o laboratório NÃO prova
 
 - Comportamento de um PSP real, de um extrato bancário real ou de liquidação: o PSP é o simulador local e os resultados dependem do valor (final `05`, múltiplos de 100).

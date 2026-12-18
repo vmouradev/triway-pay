@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Triway.Pay.Modules.Connect.Tests" />
+    <InternalsVisibleTo Include="Triway.Pay.Modules.Connect.ContractTests" />
   </ItemGroup>
 </Project>

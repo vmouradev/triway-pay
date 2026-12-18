@@ -1,4 +1,6 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Triway.Pay.Modules.Audit;
 using Triway.Pay.Modules.Audit.Application;
 using Triway.Pay.Modules.Identity.Application;
@@ -6,19 +8,33 @@ using Triway.Pay.Modules.Identity.Domain;
 
 namespace Triway.Pay.Modules.Payments.Persistence;
 
-public sealed class ApiCredentialStore(DbContextOptions<PaymentsDbContext> options, IAuditCommitmentKey auditKey) : IApiCredentialStore
+public sealed class ApiCredentialStore(
+    DbContextOptions<PaymentsDbContext> options, IAuditCommitmentKey auditKey,
+    UsageRecordingThrottle? usageThrottle = null) : IApiCredentialStore
 {
+    private readonly UsageRecordingThrottle usage = usageThrottle ?? new();
+    private readonly PooledReads reads = new(options);
+
     public async Task<StoredApiCredential?> FindByClientIdAsync(Guid clientId, CancellationToken ct)
     {
-        await using var db = new PaymentsDbContext(options);
-        var row = await db.Database.SqlQuery<CredentialRow>($"""
-            SELECT c.tenant_id AS "TenantId", c.key_hash AS "KeyHash", c.scopes AS "Scopes",
-                   c.revoked_at AS "RevokedAt", t.status AS "Status"
+        await using var lease = await reads.LeaseAsync(ct);
+        await using var command = new NpgsqlCommand("""
+            SELECT c.tenant_id, c.key_hash, c.scopes, c.revoked_at, t.status
             FROM api_clients c JOIN tenants t ON t.id = c.tenant_id
-            WHERE c.client_id = {clientId}
-            """).SingleOrDefaultAsync(ct);
-        if (row is null)
+            WHERE c.client_id = $1
+            """, lease.Connection) { Parameters = { new() { Value = clientId } } };
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleRow, ct);
+        if (!await reader.ReadAsync(ct))
             return null;
+
+        var row = new CredentialRow
+        {
+            TenantId = reader.GetGuid(0),
+            KeyHash = reader.GetFieldValue<byte[]>(1),
+            Scopes = reader.GetFieldValue<string[]>(2),
+            RevokedAt = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
+            Status = reader.GetString(4)
+        };
 
         var tenantId = new TenantId(row.TenantId);
         var status = row.Status == nameof(TenantStatus.Active) ? TenantStatus.Active : TenantStatus.Suspended;
@@ -138,13 +154,16 @@ public sealed class ApiCredentialStore(DbContextOptions<PaymentsDbContext> optio
     // SKIP LOCKED: uma rotação em andamento nunca atrasa a autenticação; o registro de uso é só informativo.
     public async Task RecordUseAsync(TenantId tenantId, Guid clientId, DateTimeOffset now, CancellationToken ct)
     {
+        if (!usage.TryAcquire(tenantId, clientId, now))
+            return;
+
         await using var db = new PaymentsDbContext(options);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE api_clients SET last_used_at = {now}
             WHERE (tenant_id, client_id) IN (
                 SELECT tenant_id, client_id FROM api_clients
                 WHERE tenant_id = {tenantId.Value} AND client_id = {clientId}
-                  AND (last_used_at IS NULL OR last_used_at < {now.AddMinutes(-5)})
+                  AND (last_used_at IS NULL OR last_used_at < {now - UsageRecordingThrottle.Window})
                 FOR UPDATE SKIP LOCKED)
             """, ct);
     }

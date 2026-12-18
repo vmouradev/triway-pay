@@ -85,6 +85,15 @@ public sealed class OpenApiContractTests
         var paths = contract.GetProperty("paths");
         foreach (var route in new[] { "/v1/ledger/journals", "/v1/ledger/journals/{journalId}" })
             Assert.Equal(Scopes.LedgerRead, paths.GetProperty(route).GetProperty("get").GetProperty("x-required-scope").GetString());
+        var accepted = paths.GetProperty("/v1/payments").GetProperty("post").GetProperty("responses")
+            .GetProperty("202").GetProperty("content").GetProperty("application/json").GetProperty("schema");
+        Assert.Equal("uri", accepted.GetProperty("properties").GetProperty("checkoutUrl").GetProperty("format").GetString());
+        Assert.False(accepted.TryGetProperty("required", out _));
+        var current = paths.GetProperty("/v1/payments/{id}").GetProperty("get").GetProperty("responses")
+            .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema");
+        Assert.DoesNotContain("checkoutUrl", current.GetRawText());
+        Assert.False(contract.GetProperty("components").GetProperty("schemas").GetProperty("Payment")
+            .GetProperty("properties").TryGetProperty("checkoutUrl", out _));
         var import = paths.GetProperty("/v1/reconciliation/imports").GetProperty("post");
         Assert.Equal("reconciliation:write", import.GetProperty("x-required-scope").GetString());
         Assert.Equal(1_048_576, import.GetProperty("requestBody").GetProperty("content")

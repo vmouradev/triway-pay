@@ -45,6 +45,90 @@ public sealed class AuditLogTests(PostgresFixture fixture) : IClassFixture<Postg
     }
 
     [Fact]
+    public async Task BatchAppendIsGaplessAndReplaysKeepTheirPosition()
+    {
+        var first = Enumerable.Range(1, 20).Select(_ => Pending()).ToArray();
+        var positions = await store.AppendBatchAsync(first);
+        Assert.Equal(Enumerable.Range(1, 20).Select(i => (long)i), positions.Select(x => x.Seq));
+        Assert.Equal(Enumerable.Range(0, 20), positions.Select(x => x.LeafIndex));
+
+        var mixed = new[] { first[0], first[1], Pending(), Pending() };
+        var next = await store.AppendBatchAsync(mixed);
+        Assert.Equal(positions.Take(2), next.Take(2));
+        Assert.Equal([21L, 22L], next.Skip(2).Select(x => x.Seq));
+        Assert.Equal([20, 21], next.Skip(2).Select(x => x.LeafIndex));
+        Assert.Empty(await store.FindGapsAsync(log, first[0].Tenant));
+        Assert.Empty(await store.FindDuplicatesAsync(log, first[0].Tenant));
+        Assert.Empty(await store.AppendBatchAsync([]));
+    }
+
+    [Fact]
+    public async Task BatchAssignsTheSamePositionsAsSequentialAppendsAcrossTenants()
+    {
+        var tenants = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
+        IntegrationEvent For(Guid owner) => new(Guid.NewGuid(), "PaymentCaptured", 1, owner, Guid.NewGuid(), 2,
+            DateTimeOffset.UtcNow, "private", null, "{}");
+        IntegrationEvent[] Plan() => [.. Enumerable.Range(0, 30).Select(index => For(tenants[index * 7 % 3]))];
+        var otherLog = Guid.NewGuid().ToString("N");
+        await store.AppendBatchAsync(Enumerable.Range(0, 4).Select(_ => AuditIngestion.Map(For(tenants[0]), log, key)).ToArray());
+        await store.AppendBatchAsync(Enumerable.Range(0, 4).Select(_ => AuditIngestion.Map(For(tenants[0]), otherLog, key)).ToArray());
+
+        var sequential = new List<AuditPosition>();
+        foreach (var message in Plan())
+            sequential.Add(await store.AppendAsync(AuditIngestion.Map(message, otherLog, key)));
+        var batch = await store.AppendBatchAsync([.. Plan().Select(message => AuditIngestion.Map(message, log, key))]);
+
+        Assert.Equal(sequential, batch);
+        Assert.Equal(34, (await store.ReadLeavesAsync(log, 100)).Count);
+        foreach (var owner in tenants)
+        {
+            var pseudonym = AuditIngestion.Map(For(owner), log, key).Tenant;
+            Assert.Empty(await store.FindGapsAsync(log, pseudonym));
+            Assert.Empty(await store.FindDuplicatesAsync(log, pseudonym));
+        }
+    }
+
+    [Fact]
+    public async Task EventRepeatedInsideOneBatchKeepsTheFirstPositionAndConflictsWhenDifferent()
+    {
+        var first = Pending();
+        var positions = await store.AppendBatchAsync([first, Pending(), first]);
+
+        Assert.Equal(positions[0], positions[2]);
+        Assert.Equal(2, (await store.ReadLeavesAsync(log, 10)).Count);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => store.AppendBatchAsync([Pending(), first with { Type = "RefundConfirmed" }, first with { Type = "Other" }]));
+        Assert.Equal(2, (await store.ReadLeavesAsync(log, 10)).Count);
+    }
+
+    [Fact]
+    public async Task BatchWithAConflictingEventAppendsNothing()
+    {
+        var existing = Pending();
+        await store.AppendAsync(existing);
+        var fresh = Pending();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => store.AppendBatchAsync([fresh, existing with { Type = "RefundConfirmed" }]));
+
+        Assert.Single(await store.ReadLeavesAsync(log, 10));
+        Assert.Null(await store.FindEventAsync(log, fresh.Tenant, fresh.EventId));
+    }
+
+    [Fact]
+    public async Task IngestionHandlesABatchLikeIndividualEvents()
+    {
+        var messages = Enumerable.Range(1, 5).Select(_ => Message()).ToArray();
+        IEventHandler handler = new AuditIngestion(store, key, new IntegrationEventCatalog([]), log);
+
+        await handler.HandleBatchAsync(messages, default);
+        await handler.HandleBatchAsync(messages, default);
+
+        Assert.Equal(5, (await store.ReadLeavesAsync(log, 10)).Count);
+        Assert.Empty(await store.FindGapsAsync(log, AuditIngestion.TenantPseudonym(tenant, key)));
+    }
+
+    [Fact]
     public async Task IngestionBindsPrivateContentAndPseudonymizesTenant()
     {
         var message = Message();

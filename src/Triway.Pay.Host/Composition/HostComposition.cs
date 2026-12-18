@@ -23,6 +23,8 @@ using Triway.Pay.Modules.Identity.Domain;
 using Triway.Pay.Modules.Ledger.Application;
 using Triway.Pay.Modules.Payments.Application;
 using Triway.Pay.Modules.Payments.Domain;
+using Triway.Pay.Modules.Payments.Ingest.Kafka;
+using Triway.Pay.Modules.Payments.Ingest.Nats;
 using Triway.Pay.Modules.Payments.Persistence;
 using Triway.Pay.SharedKernel;
 using Triway.Pay.SharedKernel.Messaging;
@@ -72,23 +74,24 @@ internal static class HostComposition
     public static async Task MigrateAsync(IConfiguration configuration)
     {
         await using var db = new PaymentsDbContext(Database(configuration));
-        await db.Database.MigrateAsync();
+        await PaymentsDatabaseMigrator.MigrateAsync(db);
     }
 
-    private static DispatchSettings Settings(IConfiguration configuration, string section)
+    internal static int Positive(IConfiguration configuration, string key, int fallback, int max = int.MaxValue)
     {
-        int Positive(string key, int fallback, int max = int.MaxValue)
-        {
-            if (configuration[key] is not { } value)
-                return fallback;
-            if (!int.TryParse(value, out var number) || number < 1 || number > max)
-                throw new HostConfigurationException($"Defina {key} entre 1 e {max}.");
-            return number;
-        }
+        if (configuration[key] is not { } value)
+            return fallback;
+        if (!int.TryParse(value, out var number) || number < 1 || number > max)
+            throw new HostConfigurationException($"Defina {key} entre 1 e {max}.");
+        return number;
+    }
 
+    internal static DispatchSettings Settings(IConfiguration configuration, string section,
+        int defaultIntervalSeconds = 5, int maxBatchSize = int.MaxValue)
+    {
         const int maxDelaySeconds = (int)((uint.MaxValue - 1) / 1000);
-        var interval = Positive($"{section}:IntervalSeconds", 5, maxDelaySeconds);
-        var batch = Positive($"{section}:BatchSize", 20);
+        var interval = Positive(configuration, $"{section}:IntervalSeconds", defaultIntervalSeconds, maxDelaySeconds);
+        var batch = Positive(configuration, $"{section}:BatchSize", 20, maxBatchSize);
         return new DispatchSettings(TimeSpan.FromSeconds(interval), batch);
     }
 
@@ -102,13 +105,15 @@ internal static class HostComposition
         builder.Services.AddSingleton(new CredentialLimits(max));
     }
 
-    internal static void AddWebhooks(WebApplicationBuilder builder)
+    internal static void AddWebhooks(WebApplicationBuilder builder, RolePlan? plan = null)
     {
+        plan ??= RolePlan.All;
         var settings = Settings(builder.Configuration, "WebhookDelivery");
         var services = builder.Services;
-        if (builder.Environment.IsDevelopment() && builder.Configuration["Psp:Mode"] == "Fake")
+        if (builder.Environment.IsDevelopment() && builder.Configuration["Psp:Mode"] is "Fake" or "Http")
         {
-            AddWebhookSecrets(services, builder.Configuration, builder.Environment);
+            AddWebhookSecrets(services, builder.Configuration, builder.Environment,
+                LabKeyMaterial.Read(builder.Configuration, plan));
         }
         else
         {
@@ -126,9 +131,10 @@ internal static class HostComposition
         services.AddSingleton<IWebhookTransport, HttpWebhookTransport>();
         services.AddSingleton(new WebhookRetryPolicy(Random.Shared.NextDouble));
         services.AddSingleton<WebhookDeliveryProcessor>();
-        services.AddHostedService(sp => new WebhookDeliveryService(sp.GetRequiredService<ITenantDirectory>(),
-            sp.GetRequiredService<WebhookDeliveryProcessor>(), settings, sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<IOperationalLog>()));
+        if (plan.IsWorker)
+            services.AddHostedService(sp => new WebhookDeliveryService(sp.GetRequiredService<ITenantDirectory>(),
+                sp.GetRequiredService<WebhookDeliveryProcessor>(), settings, sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<IOperationalLog>()));
     }
 
     // Formato canonico "D" de 36 caracteres, sem espacos: qualquer variacao deixa as rotas ops fechadas (ADR-012).
@@ -140,13 +146,16 @@ internal static class HostComposition
     }
 
     private static void AddWebhookSecrets(IServiceCollection services, IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment, LabKeyMaterial? keys)
     {
         var address = configuration["Webhooks:Vault:Address"];
         var keyName = configuration["Webhooks:Vault:KeyName"];
         if (address is null && keyName is null)
         {
-            services.AddSingleton<IKeyEncryptionKey>(_ => new DevelopmentKeyEncryptionKey(environment.EnvironmentName));
+            services.AddSingleton<IKeyEncryptionKey>(_ => keys is null
+                ? new DevelopmentKeyEncryptionKey(environment.EnvironmentName)
+                : new DevelopmentKeyEncryptionKey(environment.EnvironmentName, keys.KeyEncryptionKey,
+                    keys.KeyEncryptionKeyId));
         }
         else
         {
@@ -183,8 +192,9 @@ internal static class HostComposition
         }
     }
 
-    internal static void AddOutboxRelay(WebApplicationBuilder builder)
+    internal static void AddOutboxRelay(WebApplicationBuilder builder, RolePlan? plan = null)
     {
+        plan ??= RolePlan.All;
         var settings = Settings(builder.Configuration, "OutboxRelay");
         var types = builder.Configuration.GetSection("Webhooks:PublicEventTypes").Get<string[]>()
             ?? ["PaymentCaptured", "RefundConfirmed", WebhookEndpointDisabled.EventType];
@@ -198,9 +208,12 @@ internal static class HostComposition
             throw new HostConfigurationException("Webhooks:PublicEventTypes inválido (1 a 20 identificadores simples).");
         }
 
-        if (builder.Environment.IsDevelopment() && builder.Configuration["Psp:Mode"] == "Fake")
+        if (builder.Environment.IsDevelopment() && builder.Configuration["Psp:Mode"] is "Fake" or "Http")
         {
-            services.AddSingleton<IAuditCommitmentKey, DevelopmentCommitmentKey>();
+            if (LabKeyMaterial.Read(builder.Configuration, plan) is { } keys)
+                services.AddSingleton<IAuditCommitmentKey>(new DevelopmentCommitmentKey(keys.AuditKey));
+            else
+                services.AddSingleton<IAuditCommitmentKey, DevelopmentCommitmentKey>();
             services.AddSingleton<IAuditLogStore, PostgresAuditLogStore>();
             services.AddSingleton(sp => new GetAuditProof(sp.GetRequiredService<IAuditLogStore>(),
                 sp.GetRequiredService<IAuditCommitmentKey>(), "triway-dev"));
@@ -213,9 +226,10 @@ internal static class HostComposition
             sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IOperationalLog>(), types));
         services.AddSingleton<IEventPublisher, InProcessEventPublisher>();
         services.AddSingleton<OutboxRelay>();
-        services.AddHostedService(sp => new OutboxRelayService(sp.GetRequiredService<ITenantDirectory>(),
-            sp.GetRequiredService<OutboxRelay>(), settings, sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<IOperationalLog>()));
+        if (plan.IsWorker)
+            services.AddHostedService(sp => new OutboxRelayService(sp.GetRequiredService<ITenantDirectory>(),
+                sp.GetRequiredService<OutboxRelay>(), settings, sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<IOperationalLog>()));
     }
 
     private const string Ready = "ready";
@@ -228,15 +242,34 @@ internal static class HostComposition
         return Task.CompletedTask;
     }
 
-    public static WebApplication Build(WebApplicationBuilder builder)
+    private static bool JournalMode(IConfiguration configuration) => configuration["PaymentIngest:Journal:Mode"] switch
+    {
+        null or "Spill" => false,
+        "Primary" => true,
+        _ => throw new HostConfigurationException("Defina PaymentIngest:Journal:Mode como Spill ou Primary.")
+    };
+
+    public static WebApplication Build(WebApplicationBuilder builder) =>
+        Build(builder, (services, configuration) => configuration["PaymentIngest:Journal:Provider"] switch
+        {
+            null or "Nats" => services.AddNatsPaymentIngestJournal(configuration),
+            "Kafka" => services.AddKafkaPaymentIngestJournal(configuration),
+            _ => throw new HostConfigurationException("Defina PaymentIngest:Journal:Provider como Nats ou Kafka.")
+        });
+
+    internal static WebApplication Build(WebApplicationBuilder builder,
+        Func<IServiceCollection, IConfiguration, IServiceCollection> addJournal)
     {
         var configuration = builder.Configuration;
         ProductionGuard.Enforce(builder.Environment, configuration);
+        var plan = RolePlan.Read(configuration);
+        _ = LabKeyMaterial.Read(configuration, plan);
         var hosting = HostingOptions.Read(configuration);
-        AppComposition.AddServices(builder);
+        AppComposition.AddServices(builder, plan.IsApi);
+        CheckoutComposition.AddServices(builder);
         var options = Database(configuration);
-        if (!builder.Environment.IsDevelopment() || configuration["Psp:Mode"] != "Fake")
-            throw new HostConfigurationException("PSP indisponível. Psp:Mode=Fake só é permitido em Development.");
+        if (!builder.Environment.IsDevelopment() || configuration["Psp:Mode"] is not ("Fake" or "Http"))
+            throw new HostConfigurationException("PSP indisponível. Psp:Mode exige Fake ou Http em Development.");
 
         var refund = Settings(configuration, "RefundDispatch");
         var services = builder.Services;
@@ -250,6 +283,7 @@ internal static class HostComposition
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IOperationalLog, OperationalLogger>();
         services.AddSingleton<IApiCredentialStore, ApiCredentialStore>();
+        services.AddSingleton<ITransientFailureDetector, PostgresTransientFailureDetector>();
         services.AddSingleton<ApiClientIssuer>();
         if (TryParseCanonicalGuid(configuration["Operations:PlatformTenantId"], out var platform) && platform != Guid.Empty)
         {
@@ -258,19 +292,32 @@ internal static class HostComposition
             services.AddSingleton<IOutboxOperations, OutboxOperations>();
         }
         services.AddSingleton<ITenantDirectory, PostgresTenantDirectory>();
-        DevelopmentAccounts.Register(services, configuration);
+        if (configuration["Psp:Mode"] == "Http")
+            HttpPspAccount.Register(services, configuration);
+        else
+            DevelopmentAccounts.Register(services, configuration, plan.IsWorker);
         var secret = configuration["Webhook:Secret"];
-        if (configuration["Psp:Provider"] == "LocalPsp" && configuration.GetValue<bool>("App:LocalDev")
-            && !string.IsNullOrWhiteSpace(secret))
+        var isLocalWebhook = configuration["Psp:Provider"] == "LocalPsp" && configuration.GetValue<bool>("App:LocalDev")
+            && !string.IsNullOrWhiteSpace(secret);
+        if (isLocalWebhook)
         {
             try
             {
-                services.AddSingleton(new LocalWebhookVerifier(secret));
+                services.AddSingleton(new LocalWebhookVerifier(secret!));
             }
             catch (ArgumentException exception)
             {
                 throw new HostConfigurationException(exception.Message);
             }
+        }
+        var isLocalCheckout = plan.IsApi && configuration["Psp:Provider"] == "LocalPsp"
+            && configuration.GetValue<bool>("Checkout:Enabled");
+        if (isLocalCheckout)
+            services.AddSingleton<ICheckoutSimulator>(sp => new CheckoutSimulator(
+                sp.GetRequiredKeyedService<HttpClient>("LocalPsp"), configuration["Psp:LocalPsp:Token"]!,
+                sp.GetRequiredService<IProviderUpdateHandler>()));
+        if (isLocalCheckout || isLocalWebhook)
+        {
             services.AddSingleton<IProviderEventStore, ProviderEventStore>();
             services.AddSingleton<IProviderUpdateHandler, ProviderUpdateHandler>();
         }
@@ -278,9 +325,52 @@ internal static class HostComposition
         var retention = TimeSpan.FromDays(1);
         var age = TimeSpan.FromMinutes(1);
         var policy = new PaymentPolicy(Money.Create(10_000, "BRL"));
+        const string enabledKey = "PaymentIngest:Journal:Enabled";
+        var isJournalEnabled = false;
+        if (configuration[enabledKey] is { } enabled && !bool.TryParse(enabled, out isJournalEnabled))
+            throw new HostConfigurationException($"Defina {enabledKey} como true ou false.");
+
         services.AddSingleton(sp => new PaymentIdempotencyService(options, policy,
-            sp.GetRequiredService<TimeProvider>(), retention));
-        services.AddSingleton<IPaymentCreator>(sp => sp.GetRequiredService<PaymentIdempotencyService>());
+            sp.GetRequiredService<TimeProvider>(), retention, isJournalEnabled));
+        Func<IServiceProvider, IPaymentCreator> creator = sp => sp.GetRequiredService<PaymentIdempotencyService>();
+        if (!string.IsNullOrEmpty(configuration["PaymentIngest:Writers"]))
+        {
+            var writers = Positive(configuration, "PaymentIngest:Writers", 1, 16);
+            var maxBatch = Positive(configuration, "PaymentIngest:MaxBatchSize", 100, 500);
+            BatchingPaymentCreator Batch(IServiceProvider sp) =>
+                new(sp.GetRequiredService<PaymentIdempotencyService>(), writers, maxBatch);
+            if (isJournalEnabled)
+            {
+                services.AddSingleton<BatchingPaymentCreator>(Batch);
+                creator = sp => sp.GetRequiredService<BatchingPaymentCreator>();
+            }
+            else
+                creator = Batch;
+        }
+        if (isJournalEnabled)
+        {
+            var interval = TimeSpan.FromSeconds(Positive(configuration, "PaymentIngest:Journal:BreakerSeconds", 2, 60));
+            var isPrimary = JournalMode(configuration);
+            if (isPrimary)
+                services.AddSingleton(new PendingPaymentHint(2));
+            var drainers = Positive(configuration, "PaymentIngest:Journal:Drainers", 1, 32);
+            var drainBatch = Positive(configuration, "PaymentIngest:Journal:DrainBatchSize", 100, 1000);
+            addJournal(services, configuration);
+            services.AddSingleton<IIngestRejectionStore, IngestRejectionStore>();
+            services.AddSingleton<IPaymentCreator>(sp => new SpillingPaymentCreator(creator(sp),
+                sp.GetRequiredService<IPaymentIngestJournal>(), sp.GetRequiredService<ITransientFailureDetector>(),
+                sp.GetRequiredService<TimeProvider>(), interval, isPrimary, policy));
+            if (plan.IsWorker)
+                for (var drainer = 0; drainer < drainers; drainer++)
+                    services.AddSingleton<IHostedService>(sp => new PaymentIngestDrainService(
+                        sp.GetRequiredService<IPaymentIngestJournal>(),
+                        sp.GetRequiredService<PaymentIdempotencyService>().CreateBatchAsync,
+                        sp.GetRequiredService<ITransientFailureDetector>(), sp.GetRequiredService<TimeProvider>(),
+                        sp.GetRequiredService<IOperationalLog>(), drainBatch,
+                        sp.GetRequiredService<IIngestRejectionStore>()));
+        }
+        else
+            services.AddSingleton(creator);
         services.AddSingleton<IStatementReader, SyntheticCsvReader>();
         services.AddSingleton<IReconciliationStore, PostgresReconciliationStore>();
         services.AddSingleton<IReconciliationCandidateSource, PostgresReconciliationCandidateSource>();
@@ -302,7 +392,10 @@ internal static class HostComposition
         services.AddSingleton<IPaymentLister, PaymentLister>();
         services.AddSingleton<IPaymentOverviewStore, PaymentOverviewStore>();
         services.AddSingleton<IPaymentOverviewReader, PaymentOverviewReader>();
-        services.AddSingleton<IPaymentReader>(sp => sp.GetRequiredService<PaymentIdempotencyService>());
+        var readCache = CachedPaymentReader.ReadTtl(configuration);
+        services.AddSingleton<IPaymentReader>(sp => readCache is { } ttl
+            ? new CachedPaymentReader(sp.GetRequiredService<PaymentIdempotencyService>(), ttl, sp.GetRequiredService<TimeProvider>())
+            : sp.GetRequiredService<PaymentIdempotencyService>());
         services.AddSingleton<IPaymentAttemptStore, PaymentAttemptStore>();
         services.AddSingleton(sp => new PaymentAttemptProcessor(sp.GetRequiredService<IPaymentAttemptStore>(),
             sp.GetRequiredService<IPaymentAccountResolver>(), sp.GetRequiredService<TimeProvider>(),
@@ -319,20 +412,29 @@ internal static class HostComposition
         services.AddSingleton(sp => new RefundDispatchCycle(sp.GetRequiredService<ITenantDirectory>(),
             sp.GetRequiredService<RefundDispatcher>().DispatchAsync, sp.GetRequiredService<IOperationalLog>()));
         services.AddSingleton(refund);
-        services.AddHostedService<RefundDispatchService>();
-        AddWebhooks(builder);
-        AddOutboxRelay(builder);
+        if (plan.IsWorker)
+            services.AddHostedService<RefundDispatchService>();
+        AddWebhooks(builder, plan);
+        AddOutboxRelay(builder, plan);
         AddAi(builder);
-        services.AddHealthChecks().AddCheck("database", new CachedHealthCheck(new DatabaseReadinessCheck(options), hosting.ReadinessCache, TimeProvider.System), tags: [Ready]);
+        var isIngestOnly = plan is { IsApi: true, IsWorker: false } &&
+            bool.TryParse(configuration["PaymentIngest:Journal:Enabled"], out var journalOn) && journalOn && JournalMode(configuration);
+        services.AddHealthChecks().AddCheck("database", isIngestOnly
+            ? new IngestOnlyReadinessCheck()
+            : new CachedHealthCheck(new DatabaseReadinessCheck(options), hosting.ReadinessCache, TimeProvider.System), tags: [Ready]);
 
         var app = builder.Build();
         hosting.UseForwardedHeaders(app);
         hosting.UseHsts(app);
         AppComposition.UseSecurityHeaders(app);
-        app.MapTriwayPayApi();
-        if (app.Services.GetService<LocalWebhookVerifier>() is not null)
-            app.MapPost("/v1/psp/webhooks/localpsp", LocalWebhookEndpoint.ReceiveAsync);
-        AppComposition.Map(app);
+        if (plan.IsApi)
+        {
+            app.MapTriwayPayApi();
+            if (app.Services.GetService<LocalWebhookVerifier>() is not null)
+                app.MapPost("/v1/psp/webhooks/localpsp", LocalWebhookEndpoint.ReceiveAsync);
+            CheckoutComposition.Map(app);
+            AppComposition.Map(app);
+        }
         // Sondas no roteamento, antes de o esquema Bearer padrão consultar credenciais (ADR-028, ADR-032).
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false, ResponseWriter = NoBody })
             .AllowAnonymous().ShortCircuit();

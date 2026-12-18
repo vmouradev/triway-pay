@@ -1,0 +1,20 @@
+redpanda:
+  data_directory: /var/lib/redpanda/data
+  developer_mode: false
+  empty_seed_starts_cluster: false
+  seed_servers:
+    - host: { address: seed0, port: 33145 }
+    - host: { address: seed1, port: 33145 }
+    - host: { address: seed2, port: 33145 }
+  write_caching_default: false
+  auto_create_topics_enabled: false
+  default_topic_replications: 3
+  rpc_server: { address: 0.0.0.0, port: 33145 }
+  advertised_rpc_api: { address: seed1, port: 33145 }
+  admin: { address: 127.0.0.1, port: 9644 }
+  kafka_api:
+    - { name: internal, address: 0.0.0.0, port: 9092 }
+    - { name: external, address: 0.0.0.0, port: 9093 }
+  advertised_kafka_api:
+    - { name: internal, address: seed1, port: 9092 }
+    - { name: external, address: 127.0.0.1, port: 29093 }

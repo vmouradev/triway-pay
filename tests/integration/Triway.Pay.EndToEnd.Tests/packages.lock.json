@@ -43,6 +43,14 @@
         "resolved": "2.7.0",
         "contentHash": "U+12df8UEWHgBi04YVf/Lgi2dy3SItlIYvHjjEVa/BngCQIzDCDRBk50DDByCfDvSbe5pRNFr3b7UrVK2kMcLw=="
       },
+      "Confluent.Kafka": {
+        "type": "Transitive",
+        "resolved": "2.16.0",
+        "contentHash": "BREXaSYr9BrXpaJ7S4TTSIhI6q5amIjxoxJGbvKLQjAG/08hs223UDt60j42JdCgtD+aFYuduG/oP/tHqNJt8w==",
+        "dependencies": {
+          "librdkafka.redist": "2.16.0"
+        }
+      },
       "Docker.DotNet.Enhanced": {
         "type": "Transitive",
         "resolved": "4.3.3",
@@ -103,6 +111,11 @@
         "dependencies": {
           "Docker.DotNet.Enhanced.Handler.Abstractions": "4.3.3"
         }
+      },
+      "librdkafka.redist": {
+        "type": "Transitive",
+        "resolved": "2.16.0",
+        "contentHash": "cr/wX7+G/rqOwN88Imxxco+OMGG6XslgSFh9xMb3utHY7/iWfssD2AY9MF7rsGdGm+mGuRw+1IQ+Zslris9IoQ=="
       },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
@@ -182,6 +195,35 @@
         "resolved": "10.0.15",
         "contentHash": "KczR2nV7ooeimtZxAawPht/FJUHnX+uoWy7y4pba+iaRQBwUM2NwtiqZg+/FpZDHUf2RkkzveGkhMTWDNzmDUA=="
       },
+      "Microsoft.Extensions.Diagnostics.Abstractions": {
+        "type": "Transitive",
+        "resolved": "8.0.0",
+        "contentHash": "JHYCQG7HmugNYUhOl368g+NMxYE/N/AiclCYRNlgCY9eVyiBkOHMwK4x60RYMxv9EL3+rmj1mqHvdCiPpC+D4Q==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.0",
+          "Microsoft.Extensions.Options": "8.0.0"
+        }
+      },
+      "Microsoft.Extensions.FileProviders.Abstractions": {
+        "type": "Transitive",
+        "resolved": "8.0.0",
+        "contentHash": "ZbaMlhJlpisjuWbvXr4LdAst/1XxH3vZ6A0BsgTphZ2L4PGuxRLz7Jr/S7mkAAnOn78Vu0fKhEgNF5JO3zfjqQ==",
+        "dependencies": {
+          "Microsoft.Extensions.Primitives": "8.0.0"
+        }
+      },
+      "Microsoft.Extensions.Hosting.Abstractions": {
+        "type": "Transitive",
+        "resolved": "8.0.0",
+        "contentHash": "AG7HWwVRdCHlaA++1oKDxLsXIBxmDpMPb3VoyOoAghEWnkUvEAdYQUwnV4jJbAaa/nMYNiEh5ByoLauZBEiovg==",
+        "dependencies": {
+          "Microsoft.Extensions.Configuration.Abstractions": "8.0.0",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.0",
+          "Microsoft.Extensions.Diagnostics.Abstractions": "8.0.0",
+          "Microsoft.Extensions.FileProviders.Abstractions": "8.0.0",
+          "Microsoft.Extensions.Logging.Abstractions": "8.0.0"
+        }
+      },
       "Microsoft.Extensions.Logging": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -227,6 +269,114 @@
           "Microsoft.TestPlatform.ObjectModel": "17.14.1",
           "Newtonsoft.Json": "13.0.3"
         }
+      },
+      "NATS.Client.Abstractions": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "G+8rJz42ova/EzzHoSa85Y8WR4BkYV2O8LLwRIgSzJynOX/Kr2ZAUsXcHr6NKtQUhVA4nye45dBgCLUBpsjMVA==",
+        "dependencies": {
+          "Microsoft.Extensions.Primitives": "6.0.0"
+        }
+      },
+      "NATS.Client.Core": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "zZWYC86Q6dFsFypcLq5LC9+JlZYcY15yZGySASXjcamS8YSH32DhYAWD5A6P1xcCPezxjEUTdNCmk1qKeQ8yQg==",
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "6.0.1",
+          "Microsoft.Extensions.Primitives": "6.0.0",
+          "NATS.Client.Abstractions": "3.4.1",
+          "NATS.NKeys": "1.0.1"
+        }
+      },
+      "NATS.Client.Hosting": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "Am9j1kYDnVMyef/nKIrXtMLWlnS/Ype4nw4i3ocNy4EDNLt20o5HzvPZYFhip/hMD/qLyhWeaeZOvcLVphUQcw==",
+        "dependencies": {
+          "Microsoft.Extensions.Hosting.Abstractions": "8.0.0",
+          "NATS.Client.Core": "3.4.1"
+        }
+      },
+      "NATS.Client.JetStream": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "E7VyM76sdcrqEN8pjMmZhxfX1r02LMLnk5qcMVCbKeK+73NP6YEWQKAHGh7V5Ltwvzdc7grtZzINYKL+VekSsg==",
+        "dependencies": {
+          "NATS.Client.Core": "3.4.1"
+        }
+      },
+      "NATS.Client.KeyValueStore": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "MuSfHuRr9qtIO09rUD6tE7cxQP2UP+gKGj5zS2xengnvTr/cUJo2awmBTPGiFJd0WjJvSL6G0IAT8ebXZRQg3Q==",
+        "dependencies": {
+          "NATS.Client.JetStream": "3.4.1"
+        }
+      },
+      "NATS.Client.ObjectStore": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "aSFu4pT876wszH0SwZaekwkHKnabP7hlTCY7T84WRSKsoxo/1xz0R/leSzX1YLMDA0jDZDnjgGoE7yHfKdjdXw==",
+        "dependencies": {
+          "NATS.Client.JetStream": "3.4.1"
+        }
+      },
+      "NATS.Client.Serializers.Json": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "YzhF5CIw6c+eRJsGD5IyTfnM2inhBPvEUrvm1k8Mn7iu7+uROFI1eT0l0XqWICwQtyvyigxZFylvRZUlPoeceA==",
+        "dependencies": {
+          "NATS.Client.Abstractions": "3.4.1"
+        }
+      },
+      "NATS.Client.Services": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "xrAFrE2T6RmQ8lj/vZlz0xgQ+hdSpvMQ2EyWt3XAjA3AP1PQraVot+ncWRDqh8wEnHsqhdfnVnX4OOc+ywy2ew==",
+        "dependencies": {
+          "NATS.Client.Core": "3.4.1"
+        }
+      },
+      "NATS.Client.Simplified": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "NDNKn39GbYFR8AjuYHYUbK/XipezfGQOSE9qTKyvkreZC213I86nFn+9O+y644aEClkEfl+WbaGGjBR0Fg/YqA==",
+        "dependencies": {
+          "NATS.Client.Core": "3.4.1",
+          "NATS.Client.Serializers.Json": "3.4.1"
+        }
+      },
+      "NATS.Extensions.Microsoft.DependencyInjection": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "40U6zoCjPiG2egxhRRjcPqUiD8BcA/5+Of/jXj71BAeSSDNLOZBe/y6KBfs9jNeoqjj4EoR5bAJCw6RSJec4FA==",
+        "dependencies": {
+          "Microsoft.Extensions.Hosting.Abstractions": "8.0.0",
+          "Microsoft.Extensions.Options": "8.0.2",
+          "NATS.Client.Simplified": "3.4.1"
+        }
+      },
+      "NATS.Net": {
+        "type": "Transitive",
+        "resolved": "3.4.1",
+        "contentHash": "jtsYGQOOV6yNMmba7IG3XZXKtt/55tToF8z0BK8I0c83b3nDw3ZzaJ15kGJjAL2zJ29OI2Q8D8MGFnY0YeXx7w==",
+        "dependencies": {
+          "NATS.Client.Core": "3.4.1",
+          "NATS.Client.Hosting": "3.4.1",
+          "NATS.Client.JetStream": "3.4.1",
+          "NATS.Client.KeyValueStore": "3.4.1",
+          "NATS.Client.ObjectStore": "3.4.1",
+          "NATS.Client.Serializers.Json": "3.4.1",
+          "NATS.Client.Services": "3.4.1",
+          "NATS.Client.Simplified": "3.4.1",
+          "NATS.Extensions.Microsoft.DependencyInjection": "3.4.1"
+        }
+      },
+      "NATS.NKeys": {
+        "type": "Transitive",
+        "resolved": "1.0.1",
+        "contentHash": "xtURX0fexmMd10noG3Uc8gFgwaH7QLQxxgdaVoQKFo0+8a4blwe8vPGgY2S5pzeVYcRXyjlIoA4AR4JgtThyjQ=="
       },
       "Newtonsoft.Json": {
         "type": "Transitive",
@@ -351,6 +501,13 @@
           "Triway.Pay.SharedKernel": "[1.0.0, )"
         }
       },
+      "triway.pay.modules.connect.httppsp": {
+        "type": "Project",
+        "dependencies": {
+          "Triway.Pay.Modules.Connect": "[1.0.0, )",
+          "Triway.Pay.SharedKernel": "[1.0.0, )"
+        }
+      },
       "triway.pay.modules.connect.localpsp": {
         "type": "Project",
         "dependencies": {
@@ -373,6 +530,21 @@
         "dependencies": {
           "Triway.Pay.Modules.Connect": "[1.0.0, )",
           "Triway.Pay.Modules.Identity": "[1.0.0, )",
+          "Triway.Pay.SharedKernel": "[1.0.0, )"
+        }
+      },
+      "triway.pay.modules.payments.ingest.kafka": {
+        "type": "Project",
+        "dependencies": {
+          "Confluent.Kafka": "[2.16.0, )",
+          "Triway.Pay.Modules.Payments": "[1.0.0, )"
+        }
+      },
+      "triway.pay.modules.payments.ingest.nats": {
+        "type": "Project",
+        "dependencies": {
+          "NATS.Net": "[3.4.1, )",
+          "Triway.Pay.Modules.Payments": "[1.0.0, )",
           "Triway.Pay.SharedKernel": "[1.0.0, )"
         }
       },

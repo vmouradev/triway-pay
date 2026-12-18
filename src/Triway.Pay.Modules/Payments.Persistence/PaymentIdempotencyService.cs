@@ -2,6 +2,7 @@ using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Triway.Pay.Modules.Identity.Domain;
 using Triway.Pay.Modules.Payments.Application;
 using Triway.Pay.Modules.Payments.Domain;
@@ -11,36 +12,47 @@ using Triway.Pay.SharedKernel.Messaging;
 namespace Triway.Pay.Modules.Payments.Persistence;
 
 /// <summary>Persistência interna para um tenant já autenticado e autorizado pelo chamador.</summary>
-public sealed class PaymentIdempotencyService : IPaymentCreator, IPaymentReader
+public sealed partial class PaymentIdempotencyService : IPaymentCreator, IPaymentReader
 {
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
     private readonly DbContextOptions<PaymentsDbContext> _options;
+    private readonly PooledReads _reads;
     private readonly PaymentPolicy _policy;
     private readonly TimeProvider _clock;
     private readonly TimeSpan _retention;
+    private readonly bool _isJournalEnabled;
 
     public PaymentIdempotencyService(
-        DbContextOptions<PaymentsDbContext> options, PaymentPolicy policy, TimeProvider clock, TimeSpan retention)
+        DbContextOptions<PaymentsDbContext> options, PaymentPolicy policy, TimeProvider clock, TimeSpan retention,
+        bool isJournalEnabled = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
         _options = options;
+        _reads = new(options);
         _policy = policy;
         _clock = clock;
         _retention = retention;
+        _isJournalEnabled = isJournalEnabled;
     }
+
+    internal Guid NewPaymentId(TenantId tenantId, string operation, string idempotencyKey) =>
+        _isJournalEnabled ? PaymentIdentity.For(tenantId, operation, idempotencyKey) : Guid.NewGuid();
 
     public async Task<CreatePaymentResult> CreateAsync(TenantId tenantId, string operation, string idempotencyKey,
         CreatePaymentRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentOutOfRangeException.ThrowIfEqual(tenantId.Value, Guid.Empty, nameof(tenantId));
-        ArgumentException.ThrowIfNullOrWhiteSpace(operation);
-        ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(request.Currency);
-        ArgumentException.ThrowIfNullOrWhiteSpace(request.Method);
+        var result = await CreateSingleAsync(tenantId, operation, idempotencyKey, request, cancellationToken);
+        PaymentIngestMetrics.DatabaseResult(result);
+        return result;
+    }
+
+    internal async Task<CreatePaymentResult> CreateSingleAsync(TenantId tenantId, string operation, string idempotencyKey,
+        CreatePaymentRequest request, CancellationToken cancellationToken)
+    {
+        Validate(tenantId, operation, idempotencyKey, request);
 
         var keyDigest = SHA256.HashData(Utf8.GetBytes(idempotencyKey));
         var requestDigest = HashRequest(request);
@@ -56,7 +68,7 @@ public sealed class PaymentIdempotencyService : IPaymentCreator, IPaymentReader
         if (_policy.IsAboveLimit(amount))
             return new(CreatePaymentOutcome.RejectedByPolicy, null);
 
-        var paymentId = Guid.NewGuid();
+        var paymentId = NewPaymentId(tenantId, operation, idempotencyKey);
         var order = new PaymentOrder(paymentId, tenantId, amount, _policy, _clock);
         var expiresAt = _clock.GetUtcNow().ToUniversalTime() + _retention;
 
@@ -95,6 +107,17 @@ public sealed class PaymentIdempotencyService : IPaymentCreator, IPaymentReader
         return new(CreatePaymentOutcome.Succeeded, order.Id);
     }
 
+    internal static void Validate(TenantId tenantId, string operation, string idempotencyKey,
+        CreatePaymentRequest request)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(tenantId.Value, Guid.Empty, nameof(tenantId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(operation);
+        ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Currency);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Method);
+    }
+
     private static CreatePaymentResult Replay(IdempotencyRecord previous, byte[] requestDigest) =>
         previous.RequestDigest.AsSpan().SequenceEqual(requestDigest)
             ? new(CreatePaymentOutcome.Succeeded, previous.ResponseRef)
@@ -103,14 +126,16 @@ public sealed class PaymentIdempotencyService : IPaymentCreator, IPaymentReader
     public async Task<PaymentOrder?> FindAsync(TenantId tenantId, Guid paymentId, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(tenantId.Value, Guid.Empty, nameof(tenantId));
-        await using var db = new PaymentsDbContext(_options);
-        var row = await db.Payments.AsNoTracking()
-            .SingleOrDefaultAsync(payment => payment.TenantId == tenantId.Value && payment.Id == paymentId, cancellationToken);
+        await using var lease = await _reads.LeaseAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            SELECT amount_minor, currency, state, version FROM payments WHERE tenant_id = $1 AND id = $2
+            """, lease.Connection) { Parameters = { new() { Value = tenantId.Value }, new() { Value = paymentId } } };
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleRow, cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return null;
 
-        return row is null
-            ? null
-            : PaymentOrder.Rehydrate(row.Id, tenantId, Money.Create(row.AmountMinor, row.Currency),
-                row.State, row.Version, _clock);
+        return PaymentOrder.Rehydrate(paymentId, tenantId, Money.Create(reader.GetInt64(0), reader.GetString(1)),
+            Enum.Parse<PaymentState>(reader.GetString(2)), reader.GetInt64(3), _clock);
     }
 
     public async Task<PaymentDetail?> FindDetailAsync(TenantId tenantId, Guid paymentId, CancellationToken ct)

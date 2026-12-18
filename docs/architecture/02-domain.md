@@ -19,6 +19,8 @@ stateDiagram-v2
     Processing --> Captured
     Processing --> Declined
     Processing --> Unknown
+    Processing --> Expired: PSP informa expiração
+    Processing --> Cancelled: PSP informa cancelamento
     Pending --> Captured
     Pending --> Declined
     Pending --> Unknown
@@ -28,6 +30,8 @@ stateDiagram-v2
     Unknown --> Captured: confirmação PSP
     Unknown --> Declined: confirmação PSP
     Unknown --> Pending: confirmação PSP
+    Unknown --> Expired: confirmação PSP
+    Unknown --> Cancelled: confirmação PSP
     Captured --> PartiallyRefunded
     Captured --> Refunded
     PartiallyRefunded --> Refunded

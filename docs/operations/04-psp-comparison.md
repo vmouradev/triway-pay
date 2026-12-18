@@ -4,7 +4,7 @@ Status: **rascunho para decisão humana**. Não escolhe o PSP. Pesquisa feita em
 
 ## O que o Triway Pay exige de um adaptador
 
-Vem do contrato `IPaymentProvider` e da suíte `PaymentProviderContractTests`:
+Vem do contrato `IPaymentProvider` e da suíte [`IPaymentProviderContract`](10-integrando-um-psp.md):
 
 1. **Idempotência por operação lógica**: repetir `Create` ou `Refund` com a mesma chave não duplica efeito.
 2. **Consulta por chave de operação**, para resolver resultado incerto (`Unknown`) sem reenviar nem fazer fallback.

@@ -22,23 +22,25 @@ internal sealed class PostgresLedgerPoster(PaymentsDbContext db) : ILedgerPoster
         if (inserted == 0)
             return false;
 
-        foreach (var account in ChartOfAccounts.Accounts)
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO ledger_accounts (tenant_id, id, currency, account_type)
-                VALUES ({tenant}, {account.Id}, {journal.Currency}, {account.Type.ToString()})
-                ON CONFLICT DO NOTHING
-                """, cancellationToken);
-        }
+        var accountIds = ChartOfAccounts.Accounts.Select(account => account.Id).ToArray();
+        var accountTypes = ChartOfAccounts.Accounts.Select(account => account.Type.ToString()).ToArray();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO ledger_accounts (tenant_id, id, currency, account_type)
+            SELECT {tenant}, a.id, {journal.Currency}, a.account_type
+            FROM unnest({accountIds}::text[], {accountTypes}::text[]) AS a(id, account_type)
+            ON CONFLICT DO NOTHING
+            """, cancellationToken);
 
-        foreach (var entry in journal.Entries)
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO ledger_entries (tenant_id, journal_id, account_id, currency, side, amount_minor)
-                VALUES ({tenant}, {journal.Id}, {entry.AccountId}, {entry.Amount.Currency}, {entry.Side.ToString()},
-                        {entry.Amount.AmountMinor})
-                """, cancellationToken);
-        }
+        var entryAccounts = journal.Entries.Select(entry => entry.AccountId).ToArray();
+        var entryCurrencies = journal.Entries.Select(entry => entry.Amount.Currency).ToArray();
+        var entrySides = journal.Entries.Select(entry => entry.Side.ToString()).ToArray();
+        var entryAmounts = journal.Entries.Select(entry => entry.Amount.AmountMinor).ToArray();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO ledger_entries (tenant_id, journal_id, account_id, currency, side, amount_minor)
+            SELECT {tenant}, {journal.Id}, e.account_id, e.currency, e.side, e.amount_minor
+            FROM unnest({entryAccounts}::text[], {entryCurrencies}::text[], {entrySides}::text[], {entryAmounts}::bigint[])
+                AS e(account_id, currency, side, amount_minor)
+            """, cancellationToken);
 
         await OutboxWriter.InsertAsync(db, new IntegrationEvent(Guid.NewGuid(), "JournalPosted", 1, tenant,
             journal.Id, 1, journal.PostedAtUtc, null, journal.SourceEventId.ToString("D"), "{}"), cancellationToken);

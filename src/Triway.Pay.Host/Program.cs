@@ -7,7 +7,11 @@ try
     if (migrate)
         await HostComposition.MigrateAsync(builder.Configuration);
     else
+    {
+        HostTelemetry.Configure(builder.Services);
+        builder.Services.AddSingleton<ICheckoutQr, CheckoutQr>();
         await HostComposition.Build(builder).RunAsync();
+    }
     return 0;
 }
 catch (Exception error) when (error is HostConfigurationException or Triway.Pay.Api.ExportConfigurationException or Triway.Pay.Api.RateLimitConfigurationException)

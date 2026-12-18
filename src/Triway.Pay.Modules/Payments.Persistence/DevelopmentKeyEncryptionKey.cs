@@ -6,15 +6,24 @@ namespace Triway.Pay.Modules.Payments.Persistence;
 
 public sealed class DevelopmentKeyEncryptionKey : IKeyEncryptionKey, IDisposable
 {
-    private readonly string _id = Guid.NewGuid().ToString("N");
+    private readonly string _id;
     private readonly byte[] _key;
     private bool _disposed;
 
     public DevelopmentKeyEncryptionKey(string environmentName)
+        : this(environmentName, RandomNumberGenerator.GetBytes(32), Guid.NewGuid().ToString("N"))
+    {
+    }
+
+    public DevelopmentKeyEncryptionKey(string environmentName, ReadOnlySpan<byte> material, string id)
     {
         if (environmentName is not ("Development" or "Testing"))
             throw new InvalidOperationException("Development key unavailable.");
-        _key = RandomNumberGenerator.GetBytes(32);
+        if (material.Length != 32)
+            throw new ArgumentException("Key must be 32 bytes.", nameof(material));
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        _key = material.ToArray();
+        _id = id;
     }
 
     public Task<WrappedDataKey> WrapAsync(ReadOnlyMemory<byte> dek, string context,

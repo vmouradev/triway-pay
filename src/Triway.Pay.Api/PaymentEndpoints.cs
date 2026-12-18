@@ -1,5 +1,6 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Triway.Pay.Modules.Payments.Application;
@@ -36,14 +37,31 @@ internal static class PaymentEndpoints
         }
 
         var tenantId = http.Features.GetRequiredFeature<AuthenticatedContext>().Tenant.Id;
-        var result = await creator.CreateAsync(tenantId, Operation, key, request, cancellationToken);
+        CreatePaymentResult result;
+        try
+        {
+            result = await creator.CreateAsync(tenantId, Operation, key, request, cancellationToken);
+        }
+        catch (Exception failure) when (!cancellationToken.IsCancellationRequested &&
+            http.RequestServices.GetService<ITransientFailureDetector>()?.IsTransient(failure) == true)
+        {
+            ApiMetrics.TransientRejected();
+            throw;
+        }
+
+        if (result is { Outcome: CreatePaymentOutcome.Succeeded, PaymentId: Guid id } && id != Guid.Empty)
+        {
+            var url = http.RequestServices.GetService<ICheckoutLinks>()?.Create(tenantId, id);
+            if (url is not null)
+                http.Response.Headers.CacheControl = "no-store";
+            var payment = Response(id, PaymentState.Created, request.AmountMinor, request.Currency);
+            return Results.Accepted(payment.StatusUrl, payment with { CheckoutUrl = url });
+        }
 
         return result switch
         {
             { Outcome: CreatePaymentOutcome.Conflict } => Results.Conflict(),
             { Outcome: CreatePaymentOutcome.RejectedByPolicy } => Results.UnprocessableEntity(),
-            { Outcome: CreatePaymentOutcome.Succeeded, PaymentId: Guid id } when id != Guid.Empty =>
-                Results.Accepted($"{Path}/{id}", Response(id, PaymentState.Created, request.AmountMinor, request.Currency)),
             _ => throw new InvalidOperationException("Invalid payment creation result.")
         };
     }
@@ -81,7 +99,8 @@ internal static class PaymentEndpoints
     }
 
     internal static async Task<IResult> ReadAsync(string id, HttpContext http, [FromServices] IPaymentReader reader,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, [FromServices] PendingPaymentHint? pending = null,
+        [FromServices] IIngestRejectionStore? rejections = null)
     {
         if (!Guid.TryParse(id, out var paymentId) || paymentId == Guid.Empty)
             return Results.NotFound();
@@ -89,7 +108,13 @@ internal static class PaymentEndpoints
         var tenantId = http.Features.GetRequiredFeature<AuthenticatedContext>().Tenant.Id;
         var order = await reader.FindAsync(tenantId, paymentId, cancellationToken);
         if (order is null || order.TenantId != tenantId)
+        {
+            if (pending is not null && rejections is not null && await rejections.ContainsAsync(tenantId, paymentId, cancellationToken))
+                return Results.StatusCode(StatusCodes.Status410Gone);
+            if (pending is not null)
+                http.Response.Headers.RetryAfter = pending.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return Results.NotFound();
+        }
 
         return Results.Ok(Response(order.Id, order.State, order.Amount.AmountMinor, order.Amount.Currency));
     }
@@ -97,5 +122,6 @@ internal static class PaymentEndpoints
     private static PaymentResponse Response(Guid id, PaymentState state, long amountMinor, string currency) =>
         new(id, JsonNamingPolicy.CamelCase.ConvertName(state.ToString()), amountMinor, currency, $"{Path}/{id}");
 
-    private sealed record PaymentResponse(Guid Id, string State, long AmountMinor, string Currency, string StatusUrl);
+    private sealed record PaymentResponse(Guid Id, string State, long AmountMinor, string Currency, string StatusUrl,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CheckoutUrl = null);
 }

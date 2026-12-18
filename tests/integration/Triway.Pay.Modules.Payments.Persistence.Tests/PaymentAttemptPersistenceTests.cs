@@ -212,7 +212,8 @@ public sealed class PaymentAttemptPersistenceTests(PostgresFixture fixture) : IC
             INSERT INTO payment_attempts
                 (tenant_id, id, payment_id, provider_account_id, state, operation_key, created_at, updated_at)
             SELECT {tenant.Value}, c.id, c.id, {account}, 'Processing', c.i::text,
-                {CreatedAt} + CASE WHEN c.i = 52 THEN interval '-1 second' ELSE interval '0' END, {CreatedAt}
+                {CreatedAt} + CASE WHEN c.i = 52 THEN interval '-1 second' ELSE interval '0' END,
+                {CreatedAt} + CASE WHEN c.i = 52 THEN interval '-1 second' ELSE interval '0' END
             FROM candidates c JOIN inserted p ON p.id = c.id
             """);
 
@@ -221,6 +222,36 @@ public sealed class PaymentAttemptPersistenceTests(PostgresFixture fixture) : IC
         Assert.Equal(50, ids.Count);
         Assert.Equal(new[] { 52 }.Concat(Enumerable.Range(1, 49)).Select(value => Guid.ParseExact($"{value:D32}", "N")),
             ids);
+    }
+
+    [Fact]
+    public async Task DeferredAttemptsLeaveTheFrontOfTheQueueSoTheNextCycleReachesTheRest()
+    {
+        var tenant = await CreateTenantAsync();
+        var account = Guid.NewGuid();
+        await using var db = new PaymentsDbContext(fixture.Options);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH candidates AS (
+                SELECT i, lpad(i::text, 32, '0')::uuid AS id FROM generate_series(1, 5) AS i
+            ), inserted AS (
+                INSERT INTO payments (tenant_id, id, amount_minor, currency, state, version)
+                SELECT {tenant.Value}, id, 1200, 'BRL', 'Pending', 2 FROM candidates RETURNING id
+            )
+            INSERT INTO payment_attempts
+                (tenant_id, id, payment_id, provider_account_id, state, operation_key, created_at, updated_at)
+            SELECT {tenant.Value}, c.id, c.id, {account}, 'Pending', c.i::text, {CreatedAt}, {CreatedAt}
+            FROM candidates c JOIN inserted p ON p.id = c.id
+            """);
+        var store = Store();
+
+        var first = await store.ListStuckPaymentIdsAsync(tenant, CreatedAt + StuckAge, 2, CancellationToken.None);
+        var later = new PaymentAttemptStore(fixture.Options, new FixedClock(CreatedAt + TimeSpan.FromMinutes(1)));
+        foreach (var id in first)
+            await later.DeferAsync(tenant, id, CancellationToken.None);
+        var second = await store.ListStuckPaymentIdsAsync(tenant, CreatedAt + StuckAge, 2, CancellationToken.None);
+
+        Assert.Equal(2, first.Count);
+        Assert.Empty(first.Intersect(second));
     }
 
     [Fact]

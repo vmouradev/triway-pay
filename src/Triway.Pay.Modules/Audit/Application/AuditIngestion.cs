@@ -5,12 +5,18 @@ namespace Triway.Pay.Modules.Audit.Application;
 public sealed class AuditIngestion(IAuditLogStore store, IAuditCommitmentKey key, IntegrationEventCatalog catalog,
     string logId) : IEventHandler
 {
-    public Task HandleAsync(IntegrationEvent message, CancellationToken cancellationToken)
+    public Task HandleAsync(IntegrationEvent message, CancellationToken cancellationToken) =>
+        store.AppendAsync(Pending(message), cancellationToken);
+
+    public Task HandleBatchAsync(IReadOnlyList<IntegrationEvent> messages, CancellationToken cancellationToken) =>
+        store.AppendBatchAsync([.. messages.Select(Pending)], cancellationToken);
+
+    private PendingAuditEvent Pending(IntegrationEvent message)
     {
         var validated = new IntegrationEvent(message.EventId, message.Type, message.SchemaVersion, message.TenantId,
             message.AggregateId, message.AggregateVersion, message.OccurredAtUtc, message.CorrelationId,
             message.CausationId, message.Payload, catalog);
-        return store.AppendAsync(Map(validated, logId, key), cancellationToken);
+        return Map(validated, logId, key);
     }
 
     public static string TenantPseudonym(Guid tenantId, IAuditCommitmentKey key) =>

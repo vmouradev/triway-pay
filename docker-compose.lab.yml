@@ -5,6 +5,9 @@
 # Uso: docker compose -p triway-lab-stack -f docker-compose.lab.yml up --build -d
 name: triway-lab-stack
 
+include:
+  - docker-compose.lab-r3.yml
+
 x-hardening: &hardening
   read_only: true
   cap_drop: [ALL]
@@ -22,6 +25,8 @@ services:
     image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     # Roda como postgres desde o inicio: o volume nomeado ja nasce com esse dono e nao precisa de CAP_CHOWN/SETUID.
     user: postgres
+    # Cliente morto sem fechar o socket (kill -9, perda de rede) deixaria a transacao aberta e as linhas travadas por ~2 h.
+    command: ["postgres", "-c", "idle_in_transaction_session_timeout=60000", "-c", "tcp_keepalives_idle=20", "-c", "tcp_keepalives_interval=5", "-c", "tcp_keepalives_count=3"]
     environment:
       POSTGRES_PASSWORD: "${LAB_PG_PASSWORD:?Defina LAB_PG_PASSWORD temporaria apenas para o laboratorio local}"
       POSTGRES_DB: triway
@@ -72,12 +77,99 @@ services:
       Webhook__Secret: "${LAB_WEBHOOK_SECRET:?Defina LAB_WEBHOOK_SECRET (minimo 32 caracteres)}"
       # Habilita o webhook do PSP local e o ciclo local; o login local segue negado a quem nao vem de loopback.
       App__LocalDev: "true"
+      # Papel do processo: all (padrao), api ou worker. Os papeis divididos exigem as tres chaves abaixo (scripts/lab-compose.ps1 -Split).
+      Role: "${LAB_ROLE:-all}"
+      Lab__AuditKey: "${LAB_AUDIT_KEY:-}"
+      Lab__WebhookKek: "${LAB_WEBHOOK_KEK:-}"
+      Lab__WebhookKekId: "${LAB_WEBHOOK_KEK_ID:-}"
+      # Criacao de pagamentos em micro-lote (1 a 16 escritores). Vazio mantem uma transacao por pedido.
+      PaymentIngest__Writers: "${LAB_INGEST_WRITERS:-}"
     depends_on:
       migrate: { condition: service_completed_successfully }
     ports:
       - "127.0.0.1:5090:8080"
     tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
     mem_limit: 512m
+    cpus: 1.0
+
+  # Somente com o perfil "split": executa os ciclos de fundo no namespace de rede do servico host (LocalPsp em loopback).
+  # Sem Webhook__Secret e sem portas publicadas: so responde a sonda de saude em 127.0.0.1:8081.
+  worker:
+    <<: *hardening
+    profiles: ["split"]
+    image: triway-pay-host:lab
+    network_mode: "service:host"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: "http://127.0.0.1:8081"
+      ConnectionStrings__Payments: "Host=postgres;Port=5432;Database=triway;Username=postgres;Password=${LAB_PG_PASSWORD:?}"
+      Psp__Mode: Fake
+      Psp__Provider: LocalPsp
+      Psp__LocalPsp__BaseUrl: "http://127.0.0.1:5081"
+      Psp__LocalPsp__Token: "${LAB_PSP_TOKEN:?}"
+      App__LocalDev: "true"
+      Role: worker
+      Lab__AuditKey: "${LAB_AUDIT_KEY:-}"
+      Lab__WebhookKek: "${LAB_WEBHOOK_KEK:-}"
+      Lab__WebhookKekId: "${LAB_WEBHOOK_KEK_ID:-}"
+    depends_on:
+      host: { condition: service_healthy }
+      localpsp: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
+    stop_grace_period: 40s
+    mem_limit: 512m
+    cpus: 1.0
+
+  # Journal duravel de ingestao (spill quando o Postgres cai). So sobe com --profile journal; sem "ports".
+  # sync_interval: always faz fsync a cada escrita: o 202 so sai depois do dado estar em disco.
+  nats:
+    <<: *hardening
+    profiles: ["journal"]
+    image: nats:2-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
+    command: ["-c", "/etc/nats/nats.conf"]
+    volumes:
+      - ./scripts/lab-nats.conf:/etc/nats/nats.conf:ro
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m"]
+    mem_limit: 256m
+    cpus: 0.5
+
+  redpanda:
+    <<: *hardening
+    profiles: ["journal-kafka"]
+    image: redpandadata/redpanda:v26.3.2@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd
+    user: redpanda
+    entrypoint: ["/usr/bin/redpanda"]
+    command:
+      - --redpanda-cfg=/etc/redpanda/redpanda.yaml
+      - --overprovisioned
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --unsafe-bypass-fsync=false
+    ports:
+      - "127.0.0.1:19092:19092"
+    volumes:
+      - ./scripts/lab-redpanda.yaml:/etc/redpanda/redpanda.yaml:ro
+      - redpandadata:/var/lib/redpanda/data
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    mem_limit: 1536m
     cpus: 1.0
 
   # Sem "ports": so o Host (mesmo namespace) alcanca 127.0.0.1:5081 (ADR-024). Nao publicar nem escutar em 0.0.0.0.
@@ -100,3 +192,5 @@ services:
 
 volumes:
   pgdata:
+  natsdata:
+  redpandadata:

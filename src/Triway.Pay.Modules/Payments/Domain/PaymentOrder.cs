@@ -79,11 +79,13 @@ public sealed class PaymentOrder
     {
         PaymentState.Created => target is PaymentState.Processing,
         PaymentState.Processing => target is PaymentState.Pending or PaymentState.Authorized
-            or PaymentState.Captured or PaymentState.Declined or PaymentState.Unknown,
+            or PaymentState.Captured or PaymentState.Declined or PaymentState.Unknown
+            or PaymentState.Expired or PaymentState.Cancelled,
         PaymentState.Pending => target is PaymentState.Captured or PaymentState.Declined
             or PaymentState.Unknown or PaymentState.Expired,
         PaymentState.Authorized => target is PaymentState.Captured or PaymentState.Cancelled,
-        PaymentState.Unknown => target is PaymentState.Captured or PaymentState.Declined or PaymentState.Pending,
+        PaymentState.Unknown => target is PaymentState.Captured or PaymentState.Declined or PaymentState.Pending
+            or PaymentState.Expired or PaymentState.Cancelled,
         PaymentState.Captured => target is PaymentState.PartiallyRefunded or PaymentState.Refunded,
         PaymentState.PartiallyRefunded => target is PaymentState.Refunded,
         _ => false

@@ -240,7 +240,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Payment"
+                  "$ref": "#/components/schemas/Payment",
+                  "properties": {
+                    "checkoutUrl": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Link temporário para o cliente, presente apenas com Checkout:Enabled. Trate como segredo e não registre a URL. A resposta com link usa Cache-Control no-store."
+                    }
+                  }
                 },
                 "example": {
                   "id": "00000000-0000-4000-8000-000000000001",
@@ -329,6 +336,14 @@
           },
           "403": {
             "$ref": "#/components/responses/Error403"
+          },
+          "410": {
+            "description": "O pagamento foi aceito na fila de ingestão e depois rejeitado pelo processamento. Nenhum valor foi cobrado; crie um novo pagamento com outra chave de idempotência.",
+            "headers": {
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/Correlation"
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/Error404"

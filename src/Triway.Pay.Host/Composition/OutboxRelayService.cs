@@ -12,13 +12,24 @@ internal sealed class InProcessEventPublisher(IEnumerable<IEventHandler> handler
         foreach (var handler in handlers)
             await handler.HandleAsync(message, cancellationToken);
     }
+
+    public async Task PublishBatchAsync(IReadOnlyList<IntegrationEvent> messages, CancellationToken cancellationToken)
+    {
+        foreach (var handler in handlers)
+            await handler.HandleBatchAsync(messages, cancellationToken);
+    }
 }
 
 internal sealed class OutboxRelayService(ITenantDirectory directory, OutboxRelay relay,
     DispatchSettings settings, TimeProvider clock, IOperationalLog log)
     : TenantDispatchService(new TenantDispatchCycle(directory, async (tenant, limit, token) =>
     {
-        for (var i = 0; i < limit; i++)
-            if (!await relay.DispatchNextAsync(tenant, token))
+        for (var remaining = limit; remaining > 0;)
+        {
+            var size = Math.Min(remaining, OutboxRelay.MaxBatchSize);
+            var dispatched = await relay.DispatchBatchAsync(tenant, size, token);
+            if (dispatched < size)
                 break;
+            remaining -= dispatched;
+        }
     }, log, "outbox.relay.tenant_failed"), settings, clock, log, "outbox.relay.cycle_failed");

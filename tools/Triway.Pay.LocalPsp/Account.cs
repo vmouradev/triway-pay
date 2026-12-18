@@ -10,6 +10,15 @@ internal sealed class Account(Guid account, WebhookSender? sender)
     private readonly Dictionary<string, Operation> byKey = [];
     private readonly Dictionary<string, Operation> byExternal = [];
 
+    internal long AppliedEffects
+    {
+        get
+        {
+            lock (gate)
+                return operationsById.Values.LongCount(item => item.Status == "captured");
+        }
+    }
+
     public IResult Submit(string? key, Payment body, string? captureId)
     {
         if (string.IsNullOrWhiteSpace(key) || key.Contains(',') || !Valid(body.ExternalReference))

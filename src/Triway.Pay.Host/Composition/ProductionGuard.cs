@@ -41,6 +41,12 @@ internal static class ProductionGuard
         if (configuration["Psp:Mode"] == "Fake")
         {
             found.Add(new("PSP Fake", "Psp:Mode", "Remova Psp:Mode=Fake e configure o adaptador do PSP real."));
+        }
+        if (configuration["Psp:Mode"] == "Http")
+            found.Add(new("PSP HTTP de desenvolvimento", "Psp:Mode, Psp:Http",
+                "Substitua o modelo pelo adaptador homologado do PSP."));
+        if (configuration["Psp:Mode"] is "Fake" or "Http")
+        {
             found.Add(new("Chave de auditoria de desenvolvimento", "Psp:Mode",
                 $"{NoAdapter} IAuditCommitmentKey apoiado em KMS ou HSM."));
         }

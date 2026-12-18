@@ -24,7 +24,7 @@ internal static class AppComposition
     private const string LocalLogin = "App:LocalDev";
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 
-    public static void AddServices(WebApplicationBuilder builder)
+    public static void AddServices(WebApplicationBuilder builder, bool isSeedEnabled = true)
     {
         var services = builder.Services;
         var localLogin = builder.Configuration.GetValue<bool>(LocalLogin);
@@ -34,7 +34,8 @@ internal static class AppComposition
                 throw new HostConfigurationException("App:LocalDev requer Development.");
             services.AddSingleton(new LocalAuthenticator(builder.Environment.EnvironmentName));
             services.AddSingleton<DevelopmentUserSeed>();
-            services.AddHostedService<SeedUsers>();
+            if (isSeedEnabled)
+                services.AddHostedService<SeedUsers>();
         }
 
         services.AddSingleton(new AppNavigation(localLogin));
@@ -92,17 +93,24 @@ internal static class AppComposition
     {
         app.Use(async (context, next) =>
         {
-            // O app (HTML) tem CSP própria; o restante do Host é API JSON e não carrega nada (ADR-032).
             var isApp = context.Request.Path.StartsWithSegments("/app");
+            var isCheckout = context.Request.Path.StartsWithSegments("/checkout");
+            if (isCheckout)
+            {
+                context.Request.Headers.Remove("Cookie");
+                context.Request.Headers.Remove("Authorization");
+            }
             context.Response.OnStarting(() =>
             {
                 var headers = context.Response.Headers;
-                headers.ContentSecurityPolicy = isApp
+                headers.ContentSecurityPolicy = isApp || isCheckout
                     ? "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
                     : "default-src 'none'; frame-ancestors 'none'";
                 headers.XContentTypeOptions = "nosniff";
                 headers["Referrer-Policy"] = "no-referrer";
-                if (isApp)
+                if (isCheckout)
+                    headers.XFrameOptions = "DENY";
+                if (isApp || isCheckout)
                     headers.CacheControl = "no-store";
                 return Task.CompletedTask;
             });
