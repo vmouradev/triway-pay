@@ -22,12 +22,12 @@ Cliente recebe pagamento por PSP contratado e acompanha estado sem duplicação.
 
 ## Plano de implementação
 
-> **Status no portfólio:** a spec 011 permanece como desenho. Só o simulador local, os testes de contrato e o webhook do simulador existem. Nenhum PSP real, credencial, homologação ou piloto.
+> **Status no portfólio:** a spec 011 permanece como desenho. Existem o simulador local, seu webhook, os testes de contrato e o [modelo HTTP v1](../../docs/architecture/adr/035-http-psp-template.md). Nenhum PSP real, credencial, homologação ou piloto.
 
 - [x] Comparar PSPs (estudo, não decisão). Rascunho preliminar em [docs/operations/04-psp-comparison.md](../../docs/operations/04-psp-comparison.md); nenhum PSP real foi escolhido nem integrado; o simulador local é o adaptador de referência.
 - [ ] Contratos e escopo. **Fora de escopo do portfólio** ([ADR-027](../../docs/architecture/adr/027-portfolio-scope-decisions.md)): não há contrato com PSP.
 - [ ] Sandbox parcial. [Simulador local](../../docs/architecture/adr/024-local-psp-simulator.md) em Development. Sandbox do fornecedor pendente.
-- [x] Testes de contrato. A suíte reutilizável `PaymentProviderContractTests` cobre Fake e LocalPsp sobre HTTP. O futuro adaptador real deve herdar a suíte e executá-la no sandbox do fornecedor.
+- [x] Testes de contrato. A suíte reutilizável `IPaymentProviderContract` cobre Fake, LocalPsp em loopback e HttpPsp com servidor em memória. O futuro adaptador real deve herdar a suíte e executá-la no sandbox do fornecedor.
 - [ ] Webhook verificado (parcial). Apenas LocalPsp em Development, com assinatura, deduplicação persistente e reconsulta na conta original conforme [ADR-025](../../docs/architecture/adr/025-local-psp-webhook.md). Ingestão do fornecedor e revisão humana pendentes.
 - [ ] Homologação. **Fora de escopo do portfólio** ([ADR-027](../../docs/architecture/adr/027-portfolio-scope-decisions.md)): exige PSP real.
 - [ ] Piloto limitado. **Fora de escopo do portfólio** ([ADR-027](../../docs/architecture/adr/027-portfolio-scope-decisions.md)): não há cliente nem operação real.

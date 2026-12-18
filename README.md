@@ -23,12 +23,15 @@
 
 - [O que é](#o-que-é)
 - [O app do lojista](#o-app-do-lojista)
+- [Checkout Pix](#checkout-pix)
 - [Arquitetura](#arquitetura)
 - [Fluxo de um pagamento](#fluxo-de-um-pagamento)
 - [Tecnologias e por que cada uma está aqui](#tecnologias-e-por-que-cada-uma-está-aqui)
 - [Garantias de engenharia](#garantias-de-engenharia)
 - [Testes e qualidade](#testes-e-qualidade)
 - [Como executar](#como-executar)
+- [Resiliência e escala: o que foi medido](#resiliência-e-escala-o-que-foi-medido)
+- [Do simulado para o real](#do-simulado-para-o-real)
 - [O que não existe](#o-que-não-existe)
 - [Documentação](#documentação)
 
@@ -38,8 +41,8 @@ Um gateway de pagamentos construído como **monólito modular** com **portas e a
 
 | Módulo | O que faz |
 |---|---|
-| **Payments** | Pagamentos Pix simulados, estorno total e parcial, idempotência persistente e outbox transacional |
-| **Connect** | Porta `IPaymentProvider`, adaptador Fake e adaptador HTTP para o simulador local, com webhook de entrada assinado |
+| **Payments** | Pagamentos Pix simulados, estorno total e parcial, idempotência persistente, outbox transacional e fila durável de entrada (journal) |
+| **Connect** | Porta `IPaymentProvider`, adaptador Fake, adaptador HTTP de modelo para um PSP real (com testes de contrato e proteção contra SSRF) e webhook de entrada assinado |
 | **Ledger** | Razão de partidas dobradas em unidades mínimas, lançamentos de captura e de estorno, consulta pela API |
 | **Reconciliation** | Importação de extrato, casamento, revisão de divergências e exportação CSV |
 | **Webhooks** | Entrega assinada ao lojista, com retentativas, segredos cifrados e desativação automática de endpoint |
@@ -68,6 +71,16 @@ Interface de consulta para o lojista: visão geral, pagamentos, lançamentos con
 </table>
 
 <sub>Capturas do ambiente local, com dados sintéticos.</sub>
+
+## Checkout Pix
+
+Com o [checkout hospedado](docs/operations/11-checkout.md) habilitado, a criação de pagamento retorna `checkoutUrl`. O cliente abre o link sem login, vê o valor e acompanha o pagamento sem JavaScript. O QR do simulador usa dados sintéticos, e o Pix copia e cola só é simulado em Development (`Checkout:PixPayload=Simulated`); com `Reference`, o código vem do PSP. O link inválido, expirado ou de pagamento inexistente responde 404 com uma página própria e idêntica em todos os casos. Se o pagamento foi recusado na fila, a página informa que nenhum valor foi cobrado.
+
+<p align="center">
+  <img src="docs/images/checkout-aguardando-390x844.png" alt="Checkout Pix local aguardando pagamento" width="260">
+  <img src="docs/images/checkout-confirmado-390x844.png" alt="Confirmação e comprovante do pagamento" width="260">
+  <img src="docs/images/checkout-link-indisponivel-500x900.png" alt="Página de link indisponível" width="260">
+</p>
 
 ## Arquitetura
 
@@ -191,19 +204,14 @@ Os tokens de API são guardados apenas como hash SHA-256. O tenant vem sempre da
 
 ## Testes e qualidade
 
-**16 projetos de teste** com xUnit:
+**19 projetos de teste** com xUnit, **1.751 testes** na última execução completa (sem o ambiente Kafka; os testes contra um Redpanda real ficam pulados sem `TRIWAY_TEST_KAFKA_BOOTSTRAP`):
 
 - **Unitários**: um por módulo de domínio, além do laboratório.
-- **Contrato**: a API é conferida contra o [OpenAPI](docs/api/openapi.json) publicado.
-- **Arquitetura**: as fronteiras entre módulos são verificadas automaticamente.
-- **Integração e ponta a ponta**: PostgreSQL real em contêiner com **Testcontainers**, cobrindo também o app, os cabeçalhos de segurança e o isolamento por tenant.
+- **Contrato**: a API é conferida contra o [OpenAPI](docs/api/openapi.json) publicado, e o adaptador HTTP de PSP tem um kit de contrato reutilizável.
+- **Arquitetura**: as fronteiras entre módulos e entre camadas, e a regra de que tecnologia (Kafka, NATS) só entra por adaptadores referenciados pelo Host, são verificadas automaticamente.
+- **Integração e ponta a ponta**: PostgreSQL real em contêiner com **Testcontainers**, cobrindo também o app, o checkout, os cabeçalhos de segurança, o isolamento por tenant e as migrações (inclusive o script idempotente).
 
-O pipeline de CI (GitHub Actions, com ações fixadas por commit) roda:
-
-1. **Gitleaks** no histórico Git, em busca de segredos;
-2. compilação e testes;
-3. geração do **SBOM CycloneDX**, publicado como artefato;
-4. bloqueio de dependências NuGet com vulnerabilidade alta ou crítica.
+Não há pipeline de CI no repositório (foi removido no [PR #20](https://github.com/vmouradev/triway-pay/pull/20)): a verificação é local, com `dotnet test`. A compilação tem `NuGetAudit` ligado, com falha em vulnerabilidade de dependência (`NU1900`, `NU1905`), e as dependências ficam travadas por arquivos de lock.
 
 ## Como executar
 
@@ -224,15 +232,42 @@ pwsh scripts/lab.ps1
 
 Passo a passo: [executar localmente](docs/operations/01-executar-localmente.md), [app local](docs/operations/04-app-local.md), [stack Docker](docs/operations/07-stack-docker-local.md) e [laboratório](docs/operations/06-laboratorio-local.md). A stack de laboratório roda em Development de propósito, e o Host se recusa a iniciar em Production sem configuração segura.
 
+## Resiliência e escala: o que foi medido
+
+Medições em uma máquina de 4 núcleos (Host com 1,5 CPU, gerador de carga na mesma máquina, durabilidade do banco ligada). Detalhes, fontes e limites em [docs/operations/07-escala-100k.md](docs/operations/07-escala-100k.md).
+
+| Capacidade | Como é atendida | Evidência |
+| --- | --- | --- |
+| Fila durável | Porta `IPaymentIngestJournal` com adaptadores Redpanda/Kafka e NATS; o 202 só sai depois do ack durável | 25,7 a 30,7 mil mensagens/s duráveis no journal; 1,7 a 2,8 mil criações/s por HTTP |
+| Criação de pagamento nunca recusada por sobrecarga | O controle de admissão vale só para consultas (GET); a criação vai para a fila. Recusa por regra de negócio (limite da política) é outra coisa e responde 422, antes de enfileirar | testes de ponta a ponta com sobrecarga e recuperação |
+| Pagamento enfileirado e depois recusado | O drenador registra a rejeição; `GET /v1/payments/{id}` responde 410 sem pedir nova tentativa e o checkout mostra a falha final | testes de integração e do checkout |
+| Mensagem inválida | Mensagem malformada vai para a fila de mortos (DLQ) e o offset avança; falha permanente é tentada de novo e rejeitada depois de 5 entregas | teste contra um Redpanda real |
+| Tentativas presas | A recuperação gira por `updated_at`, isola falha por item e permite expirar ou cancelar quando o PSP informa | testes de persistência e do processador |
+| Migrações sem bloquear escrita | Índice criado com `CREATE INDEX CONCURRENTLY` antes do EF, com `lock_timeout` na migração | [doc 13](docs/operations/13-migracoes-online.md): 5 milhões de linhas, uma execução cada, nesta máquina |
+| Resiliência | Falha do Postgres, do worker, do host e do Redpanda durante a carga | nenhum pagamento aceito perdido, nenhum duplicado, ledger zerado, auditoria contígua |
+| Arquitetura hexagonal | Domínio e aplicação sem dependência de tecnologia; adaptadores só no Host | testes de arquitetura reprovam dependência indevida |
+| DDD / clean architecture | Agregados, objetos de valor, camadas SharedKernel, Módulos, Persistência, Api, Host | testes de arquitetura de camadas |
+| Escala | Papéis `api`, `worker` e `all`; drenadores paralelos; caches de leitura e de credencial opcionais | GET: de ~1,9 mil para ~4,3 mil respostas OK/s com cache de 5 s |
+
+Não afirmamos 100 mil requisições por segundo: o documento de escala lista o que falta (partições e réplicas, shards por tenant, vários nós) e o que só pode ser provado em cluster. Os tópicos Kafka nascem com `ReplicationFactor=1` por padrão, o que significa que perder o broker perde pagamentos já aceitos; para qualquer ambiente fora de teste use 3 ([Redpanda R3](docs/operations/09-redpanda-r3.md)).
+
+## Do simulado para o real
+
+Tudo que toca o mundo externo roda simulado por padrão, com troca por configuração ou por um adaptador: PSP, Pix copia e cola, chave de auditoria, KEK, login. Fora de Development o Host **se recusa a iniciar** enquanto houver componente só de desenvolvimento ativo ([ADR-032](docs/architecture/adr/032-host-operability.md)). A matriz completa, com o que falta implementar (autenticação de usuário com OIDC e MFA, chave de auditoria em KMS ou HSM, mapeamento do PSP real), está em [Do simulado para o real](docs/operations/12-simulado-para-real.md).
+
 ## O que não existe
 
-PSP real, pagamento com cartão, checkout hospedado de produção, cobrança e planos comerciais, KMS de produção, OIDC/MFA, implantação e observabilidade de produção (sem RabbitMQ, Redis, Prometheus ou Grafana). Esses pontos estão documentados como fora de escopo, não como prontos.
+PSP real, pagamento com cartão, checkout hospedado de produção, cobrança e planos comerciais, KMS de produção, OIDC/MFA, limite de taxa distribuído, Saga de estorno e chargeback, vários nós ou regiões e revisão de segurança externa. A observabilidade emite métricas e traces OpenTelemetry, mas não inclui coletor, Prometheus ou Grafana. Esses pontos estão documentados como fora de escopo, não como prontos.
 
 ## Documentação
 
 - [Visão geral da documentação](docs/README.md): visão, PRD, arquitetura, segurança, specs e backlog
 - [Desenho do sistema](docs/architecture/01-system-design.md), [domínio](docs/architecture/02-domain.md), [dados](docs/architecture/03-data.md), [API](docs/architecture/04-api.md) e [eventos](docs/architecture/05-events.md)
-- [34 ADRs](docs/architecture/adr/README.md), cada decisão técnica com o seu motivo
+- [36 ADRs](docs/architecture/adr/README.md), cada decisão técnica com o seu motivo
+- [Do simulado para o real](docs/operations/12-simulado-para-real.md): o que roda simulado por padrão, como trocar cada peça e o que a proteção de produção bloqueia
+- [Escala](docs/operations/07-escala-100k.md), [observabilidade](docs/operations/08-observabilidade.md) e [Redpanda R3](docs/operations/09-redpanda-r3.md): o que foi medido, como e quais os limites
+- [Integrar um PSP](docs/operations/10-integrando-um-psp.md) e [checkout hospedado](docs/operations/11-checkout.md)
+- [Migrações sem bloquear escritas](docs/operations/13-migracoes-online.md): índices criados de forma concorrente e o que fazer ao aplicar o script idempotente
 - [Contrato OpenAPI](docs/api/openapi.json)
 - [Regras de engenharia](AGENTS.md) e [constituição do projeto](.specify/memory/constitution.md)
 - [Changelog](CHANGELOG.md) e [guia de contribuição](CONTRIBUTING.md)

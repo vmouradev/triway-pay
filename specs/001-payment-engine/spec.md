@@ -26,6 +26,7 @@ Integrador cria e consulta um pagamento Pix simulado; operador pode solicitar es
 - [x] Persistir com constraints (migrações com CHECKs e chaves; TC01 com 100 requisições concorrentes, TC02, TC08 no PostgreSQL).
 - [x] Implementar fake (`FakePaymentProvider`, portas em Connect).
 - [ ] Adaptador do PSP real. **Fora de escopo do portfólio** ([ADR-027](../../docs/architecture/adr/027-portfolio-scope-decisions.md)): nenhum PSP real foi escolhido (spec 011). O adaptador HTTP do simulador local cobre o contrato.
+- [x] Checkout hospedado opcional no 202 de criação, com leitura limitada ao pagamento assinado, estados sem JavaScript e simulação apenas local ([ADR-035](../../docs/architecture/adr/035-hosted-checkout.md)).
 - [x] Api (criar, consultar, listar e estornar; contrato em `docs/api/openapi.json` com teste de contrato).
 - [x] Recuperação de estados após resultado incerto: `ResolveUnknownAsync` e `RecoverAsync` consultam o provedor pela chave de operação antes de reenviar ([ADR-023](../../docs/architecture/adr/023-psp-operation-key-strategy.md)), cobertos por `PaymentAttemptProcessorTests`, `RefundProcessorTests` e a suíte de contrato do simulador local. A conciliação com extratos de um PSP real está fora de escopo (ADR-027); a conciliação de extratos sintéticos é a spec 007.
 - [x] Teste de estorno (RefundsHttpTests, RefundProcessor e dispatcher).
