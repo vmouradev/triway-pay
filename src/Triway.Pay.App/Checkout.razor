@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex,nofollow" />
+    @if (View.IsRefreshing)
+    {
+        <meta http-equiv="refresh" content="3" />
+    }
+    <title>@View.Content.Title · Triway Pay</title>
+    <style>@((MarkupString)AppStyles.Css)@((MarkupString)CheckoutStyles.Css)</style>
+</head>
+<body class="checkout">
+    <div class="checkout-wrap">
+        <div class="checkout-card">
+            <header>
+                <div class="checkout-store">
+                    <span><Icon Name="store" Size="20" /></span>
+                    <strong>@View.Merchant</strong>
+                    @if (!View.IsUnavailable)
+                    {
+                        <Badge Variant="default">Pix</Badge>
+                    }
+                </div>
+                @if (View.Amount is not null)
+                {
+                    <strong class="checkout-value">@View.Amount</strong>
+                }
+                @if (!string.IsNullOrWhiteSpace(View.Reference))
+                {
+                    <p><bdi>@View.Reference</bdi></p>
+                }
+            </header>
+            <main>
+                <h1><span class="checkout-icon @PaymentViews.Tone(View.State)"><Icon Name="@View.Content.Icon" Size="22" /></span>@View.Content.Title</h1>
+                @if (View.State is PaymentState.Unknown or PaymentState.Authorized)
+                {
+                    <Alert Variant="warning">@View.Content.Instruction</Alert>
+                }
+                else
+                {
+                    <p>@View.Content.Instruction</p>
+                }
+                @if (View.Pix is { } pix)
+                {
+                    @if (View.Pattern is { } qr)
+                    {
+                        <svg class="checkout-qr" role="img" aria-label="QR Code Pix" viewBox="0 0 @qr.Size @qr.Size" shape-rendering="crispEdges">
+                            <rect width="100%" height="100%" fill="white" />
+                            <path d="@qr.Path" fill="black" />
+                        </svg>
+                    }
+                    <p class="checkout-time">Link válido por mais @View.Minutes min</p>
+                    <div class="checkout-code">
+                        <label for="pix">Pix copia e cola</label>
+                        <textarea id="pix" readonly rows="2" spellcheck="false" aria-describedby="copy">@pix</textarea>
+                        <p id="copy">Selecione o código inteiro e escolha “Copiar”.</p>
+                    </div>
+                    @if (View.FormProof is { } proof)
+                    {
+                        <form method="post" action="#">
+                            <input type="hidden" name="__RequestVerificationToken" value="@proof" />
+                            <button type="submit"><Icon Name="flask" />Simular pagamento do cliente</button>
+                            <p>Ambiente de teste. Nenhum dinheiro será transferido.</p>
+                        </form>
+                    }
+                }
+                @if (View.State == PaymentState.Captured)
+                {
+                    <div class="checkout-receipt">Comprovante <strong>@View.Receipt</strong></div>
+                }
+            </main>
+        </div>
+        <footer>Pagamento processado por <strong>Triway Pay</strong></footer>
+    </div>
+</body>
+</html>
+
+@code {
+    [Parameter, EditorRequired] public CheckoutView View { get; set; } = default!;
+}
