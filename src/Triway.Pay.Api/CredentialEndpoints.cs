@@ -47,6 +47,7 @@ internal static class CredentialEndpoints
         var caller = Caller(http);
         var result = await issuer.RotateAsync(caller.Tenant.Id, clientId, TimeSpan.FromHours(graceHours), ct,
             caller.Principal.ClientId, caller.ApiClient.Scopes, MaxActive(http));
+        http.RequestServices.GetService<CredentialOutageCache>()?.Forget(clientId);
         return result.Outcome switch
         {
             RotationOutcome.Rotated => Secret(http, StatusCodes.Status200OK, result.Issued!, clientId, graceHours),
@@ -61,8 +62,9 @@ internal static class CredentialEndpoints
         [FromServices] ApiClientIssuer issuer, CancellationToken ct)
     {
         var caller = Caller(http);
-        return await issuer.RevokeAsync(caller.Tenant.Id, clientId, ct, caller.Principal.ClientId)
-            ? Results.NoContent() : Results.NotFound();
+        var revoked = await issuer.RevokeAsync(caller.Tenant.Id, clientId, ct, caller.Principal.ClientId);
+        http.RequestServices.GetService<CredentialOutageCache>()?.Forget(clientId);
+        return revoked ? Results.NoContent() : Results.NotFound();
     }
 
     private static int MaxActive(HttpContext http) =>

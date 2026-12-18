@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Triway.Pay.Modules.Identity.Domain;
+using Triway.Pay.SharedKernel;
 using IdentityPolicy = Triway.Pay.Modules.Identity.Domain.AuthorizationPolicy;
 
 namespace Triway.Pay.Api;
@@ -16,6 +17,8 @@ public static class TriwayPayApiExtensions
     public static IServiceCollection AddTriwayPayApi(this IServiceCollection services)
     {
         services.TryAddScoped<ICredentialAuthenticator, ApiCredentialAuthenticator>();
+        services.TryAddSingleton(sp => CredentialOutageCache.From(sp.GetRequiredService<IConfiguration>(),
+            sp.GetRequiredService<TimeProvider>()));
         services.AddScoped<IdentityPolicy>();
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, RateLimitedAuthorizationResultHandler>();
         services.AddSingleton(sp => GeneralRateLimitOptions.Read(sp.GetRequiredService<IConfiguration>()));
@@ -53,6 +56,8 @@ public static class TriwayPayApiExtensions
 
     public static WebApplication MapTriwayPayApi(this WebApplication app)
     {
+        CredentialOutageCache.ValidateConfiguration(app.Configuration);
+        AdmissionControl.Use(app);
         app.Use(async (context, next) =>
         {
             var values = context.Request.Headers[CorrelationHeader];
@@ -77,11 +82,16 @@ public static class TriwayPayApiExtensions
             {
                 await next(context);
             }
-            catch (Exception) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
+            catch (Exception failure) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
             {
-                app.Logger.LogError("Unexpected payment API error. Correlation ID: {CorrelationId}", correlationId);
+                var isTransient = context.RequestServices.GetService<ITransientFailureDetector>()?.IsTransient(failure) == true;
+                app.Logger.LogError("Unexpected payment API error. Correlation ID: {CorrelationId}. Exception type: {ExceptionType}. Transient: {IsTransient}",
+                    correlationId, failure.GetType().FullName, isTransient);
                 context.Response.Clear();
-                await Results.Problem(statusCode: StatusCodes.Status500InternalServerError).ExecuteAsync(context);
+                if (isTransient)
+                    context.Response.Headers.RetryAfter = "1";
+                await Results.Problem(statusCode: isTransient ? StatusCodes.Status503ServiceUnavailable
+                    : StatusCodes.Status500InternalServerError).ExecuteAsync(context);
             }
         });
 

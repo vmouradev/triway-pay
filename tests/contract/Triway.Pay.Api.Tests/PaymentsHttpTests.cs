@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -21,12 +21,15 @@ public sealed partial class PaymentsHttpTests : IAsyncLifetime
     private WebApplication _app = null!;
     private HttpClient _http = null!;
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => StartAsync(null);
+
+    private async Task StartAsync(ICheckoutLinks? links)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+        builder.Services.AddSingleton<ITransientFailureDetector>(new TimeoutIsTransient());
         builder.Services.AddSingleton<IPaymentCreator>(_payments);
         builder.Services.AddSingleton<IPaymentReader>(_payments);
         builder.Services.AddSingleton<IPaymentLister>(new PaymentLister(new ListStore()));
@@ -35,6 +38,8 @@ public sealed partial class PaymentsHttpTests : IAsyncLifetime
         builder.Services.AddSingleton<IRefundReader>(refunds);
         _refunds = refunds;
         builder.Services.AddSingleton<ICredentialAuthenticator>(new Credentials());
+        if (links is not null)
+            builder.Services.AddSingleton(links);
         builder.Services.AddTriwayPayApi();
         _app = builder.Build();
         _app.MapTriwayPayApi();
@@ -107,6 +112,29 @@ public sealed partial class PaymentsHttpTests : IAsyncLifetime
         await AssertProblem(response, HttpStatusCode.BadRequest);
     }
 
+    private sealed class Links : ICheckoutLinks
+    {
+        public string Create(TenantId tenant, Guid id)
+        {
+            Assert.Equal(Credentials.TenantA, tenant);
+            return $"https://pay.example/checkout/{id}";
+        }
+    }
+
+    [Fact]
+    public async Task OnlyAcceptedCreationIncludesEnabledCheckout()
+    {
+        await DisposeAsync();
+        await StartAsync(new Links());
+        using var accepted = await Post();
+        var payment = await ReadJson(accepted);
+        var id = payment.GetProperty("id").GetGuid();
+        Assert.True(accepted.Headers.CacheControl?.NoStore);
+        Assert.Equal($"https://pay.example/checkout/{id}", payment.GetProperty("checkoutUrl").GetString());
+        using var current = await Get(id, "tenant-a");
+        Assert.False((await ReadJson(current)).TryGetProperty("checkoutUrl", out _));
+    }
+
     [Fact]
     public async Task PostReplaysSameIdAndRejectsDifferentBody()
     {
@@ -119,6 +147,7 @@ public sealed partial class PaymentsHttpTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
         var payment = await ReadJson(accepted);
         Assert.Equal(payment.GetProperty("id").GetGuid(), (await ReadJson(replay)).GetProperty("id").GetGuid());
+        Assert.False(payment.TryGetProperty("checkoutUrl", out _));
         Assert.Equal("created", payment.GetProperty("state").GetString());
         Assert.Equal(50000, payment.GetProperty("amountMinor").GetInt64());
         Assert.Equal("BRL", payment.GetProperty("currency").GetString());
@@ -279,6 +308,26 @@ public sealed partial class PaymentsHttpTests : IAsyncLifetime
         Assert.DoesNotContain(nameof(InvalidOperationException), content);
         Assert.DoesNotContain(nameof(ArgumentOutOfRangeException), content);
         Assert.DoesNotContain(nameof(PaymentPorts), content);
+    }
+
+    [Fact]
+    public async Task TransientDependencyFailureReturns503WithRetryAfterAndNoDetails()
+    {
+        _payments.CreationFailure = new TimeoutException(PaymentPorts.InternalMarker);
+        using var request = Request(HttpMethod.Post, PaymentsPath, "tenant-a");
+        request.Headers.Add("Idempotency-Key", "key");
+        request.Content = JsonContent(ValidBody);
+        using var response = await _http.SendAsync(request);
+        await AssertProblem(response, HttpStatusCode.ServiceUnavailable);
+        Assert.Equal("1", Assert.Single(response.Headers.GetValues("Retry-After")));
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(PaymentPorts.InternalMarker, content);
+        Assert.DoesNotContain(nameof(TimeoutException), content);
+    }
+
+    private sealed class TimeoutIsTransient : ITransientFailureDetector
+    {
+        public bool IsTransient(Exception failure) => failure is TimeoutException;
     }
 
     private async Task<HttpResponseMessage> Post(string? token = "tenant-a", string? key = "order-key",
