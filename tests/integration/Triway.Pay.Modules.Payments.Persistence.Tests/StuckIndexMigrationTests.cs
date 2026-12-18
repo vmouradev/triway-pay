@@ -90,7 +90,7 @@ public sealed class StuckIndexMigrationTests(PostgresFixture fixture) : IClassFi
     }
 
     private string ConnectionString() =>
-        fixture.Options.FindExtension<Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.Internal.NpgsqlOptionsExtension>()!.ConnectionString!;
+        new PaymentsDbContext(fixture.Options).Database.GetConnectionString()!;
 
     private static async Task WaitUntilBuildIsWaiting(string connectionString, Task rebuild)
     {
@@ -119,7 +119,7 @@ public sealed class StuckIndexMigrationTests(PostgresFixture fixture) : IClassFi
 
     private async Task<object?> ScalarObject(string sql)
     {
-        await using var connection = new NpgsqlConnection(fixture.Options.FindExtension<Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.Internal.NpgsqlOptionsExtension>()!.ConnectionString);
+        await using var connection = new NpgsqlConnection(new PaymentsDbContext(fixture.Options).Database.GetConnectionString());
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(sql, connection);
         return await command.ExecuteScalarAsync();
