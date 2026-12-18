@@ -84,12 +84,15 @@ public sealed class PaymentAttemptStore(DbContextOptions<PaymentsDbContext> opti
             return false;
 
         await InsertTransitionAsync(db, tenantId, paymentId, transition, cancellationToken);
-        await WriteEventAsync("PaymentOutcomeRecorded", transition.EventId, null);
+        var outcome = CreateEvent("PaymentOutcomeRecorded", transition.EventId, null);
         if (transition.To is PaymentState.Captured or PaymentState.Unknown)
         {
             var type = transition.To == PaymentState.Captured ? "PaymentCaptured" : "PaymentUnknown";
-            await WriteEventAsync(type, Guid.NewGuid(), transition.EventId.ToString("D"));
+            var notification = CreateEvent(type, Guid.NewGuid(), transition.EventId.ToString("D"));
+            await OutboxWriter.InsertPairAsync(db, outcome, notification, cancellationToken);
         }
+        else
+            await OutboxWriter.InsertAsync(db, outcome, cancellationToken);
 
         if (transition.To == PaymentState.Captured)
         {
@@ -110,9 +113,9 @@ public sealed class PaymentAttemptStore(DbContextOptions<PaymentsDbContext> opti
         await transaction.CommitAsync(cancellationToken);
         return true;
 
-        Task WriteEventAsync(string type, Guid eventId, string? causationId) =>
-            OutboxWriter.InsertAsync(db, new IntegrationEvent(eventId, type, 1, tenantId.Value, paymentId,
-                transition.Version, transition.OccurredAtUtc, null, causationId, "{}"), cancellationToken);
+        IntegrationEvent CreateEvent(string type, Guid eventId, string? causationId) =>
+            new(eventId, type, 1, tenantId.Value, paymentId, transition.Version,
+                transition.OccurredAtUtc, null, causationId, "{}");
     }
 
     public async Task<IReadOnlyList<Guid>> ListStuckPaymentIdsAsync(TenantId tenantId, DateTimeOffset cutoffUtc, int limit,
@@ -124,10 +127,21 @@ public sealed class PaymentAttemptStore(DbContextOptions<PaymentsDbContext> opti
         return await db.Database.SqlQuery<Guid>($"""
             SELECT payment_id AS "Value" FROM payment_attempts
             WHERE tenant_id = {tenantId.Value} AND state IN ('Processing', 'Unknown', 'Pending', 'Authorized')
-                AND created_at <= {cutoffUtc}
-            ORDER BY created_at, id
+                AND updated_at <= {cutoffUtc}
+            ORDER BY updated_at, id
             LIMIT {limit}
             """).ToListAsync(cancellationToken);
+    }
+
+    public async Task DeferAsync(TenantId tenantId, Guid paymentId, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(tenantId.Value, Guid.Empty, nameof(tenantId));
+        await using var db = new PaymentsDbContext(options);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE payment_attempts SET updated_at = {clock.GetUtcNow().ToUniversalTime()}
+            WHERE tenant_id = {tenantId.Value} AND payment_id = {paymentId}
+                AND state IN ('Processing', 'Unknown', 'Pending', 'Authorized')
+            """, cancellationToken);
     }
 
     internal static async Task<bool> UpdatePaymentAsync(PaymentsDbContext db, TenantId tenantId, Guid paymentId,

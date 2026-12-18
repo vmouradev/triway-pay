@@ -1,4 +1,6 @@
+using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Triway.Pay.Modules.Identity.Domain;
 using Triway.Pay.Modules.Ledger.Application;
 using Triway.Pay.Modules.Ledger.Domain;
@@ -8,23 +10,37 @@ namespace Triway.Pay.Modules.Payments.Persistence;
 
 public sealed class PostgresLedgerReadStore(DbContextOptions<PaymentsDbContext> options) : ILedgerReadStore
 {
+    private readonly PooledReads reads = new(options);
+
     private sealed record Row(Guid SourceEventId, string Currency, DateTimeOffset PostedAt, Guid? ReversesJournalId,
         string AccountId, string Side, long AmountMinor);
 
     public async Task<IReadOnlyList<JournalSummary>> ListAsync(TenantId tenant, JournalPosition? after, int take,
         CancellationToken ct)
     {
-        await using var db = new PaymentsDbContext(options);
-        var query = db.Database.SqlQuery<JournalSummary>($"""
-            SELECT id AS "Id", source_event_id AS "SourceEventId", currency AS "Currency",
-                   posted_at AS "PostedAt", reverses_journal_id AS "ReversesJournalId"
-            FROM journals WHERE tenant_id = {tenant.Value}
+        await using var lease = await reads.LeaseAsync(ct);
+        await using var command = new NpgsqlCommand { Connection = lease.Connection };
+        var sql = new StringBuilder("""
+            SELECT id, source_event_id, currency, posted_at, reverses_journal_id
+            FROM journals WHERE tenant_id = $1
             """);
+        command.Parameters.Add(new() { Value = tenant.Value });
         if (after is not null)
-            query = query.Where(j => EF.Functions.LessThan(ValueTuple.Create(j.PostedAt, j.Id),
-                ValueTuple.Create(after.PostedAt, after.Id)));
+        {
+            command.Parameters.Add(new() { Value = after.PostedAt });
+            command.Parameters.Add(new() { Value = after.Id });
+            sql.Append(" AND (posted_at, id) < ($2, $3)");
+        }
+        command.Parameters.Add(new() { Value = take });
+        command.CommandText = sql.Append(" ORDER BY posted_at DESC, id DESC LIMIT $")
+            .Append(command.Parameters.Count).ToString();
 
-        return await query.OrderByDescending(j => j.PostedAt).ThenByDescending(j => j.Id).Take(take).ToListAsync(ct);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var items = new List<JournalSummary>(take);
+        while (await reader.ReadAsync(ct))
+            items.Add(new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
+                reader.GetFieldValue<DateTimeOffset>(3), reader.IsDBNull(4) ? null : reader.GetGuid(4)));
+        return items;
     }
 
     public async Task<JournalDetail?> FindAsync(TenantId tenant, Guid id, CancellationToken ct)

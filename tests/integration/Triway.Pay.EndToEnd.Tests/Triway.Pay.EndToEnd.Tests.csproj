@@ -14,6 +14,7 @@
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../../src/Triway.Pay.Modules/Connect.LocalPsp/Triway.Pay.Modules.Connect.LocalPsp.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Connect.HttpPsp/Triway.Pay.Modules.Connect.HttpPsp.csproj" />
     <ProjectReference Include="../../../tools/Triway.Pay.Lab/Triway.Pay.Lab.csproj" />
     <ProjectReference Include="../../../src/Triway.Pay.Modules/Webhooks.Http/Triway.Pay.Modules.Webhooks.Http.csproj" />
     <ProjectReference Include="../../../src/Triway.Pay.Modules/Webhooks.Vault/Triway.Pay.Modules.Webhooks.Vault.csproj" />
@@ -23,6 +24,8 @@
     <RazorComponent Include="../../../src/Triway.Pay.App/*.razor" Link="App/%(Filename)%(Extension)" />
     <Compile Include="../../../src/Triway.Pay.Modules/Identity.LocalDev/LocalAuthenticator.cs" Link="LocalAuthenticator.cs" />
     <ProjectReference Include="../../../src/Triway.Pay.Api/Triway.Pay.Api.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Payments.Ingest.Nats/Triway.Pay.Modules.Payments.Ingest.Nats.csproj" />
+    <ProjectReference Include="../../../src/Triway.Pay.Modules/Payments.Ingest.Kafka/Triway.Pay.Modules.Payments.Ingest.Kafka.csproj" />
     <ProjectReference Include="../../../src/Triway.Pay.Modules/Payments.Persistence/Triway.Pay.Modules.Payments.Persistence.csproj" />
   </ItemGroup>
 </Project>

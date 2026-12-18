@@ -84,7 +84,23 @@ public sealed class PaymentAttemptProcessor
         var payments = await store.ListStuckPaymentIdsAsync(tenantId, cutoff, recoveryBatchSize, cancellationToken);
         var results = new Dictionary<Guid, PaymentAttemptResult>(payments.Count);
         foreach (var paymentId in payments)
-            results.Add(paymentId, await ConsultAsync(tenantId, paymentId, onlyUnknown: false, cancellationToken));
+        {
+            try
+            {
+                results.Add(paymentId, await ConsultAsync(tenantId, paymentId, onlyUnknown: false, cancellationToken));
+            }
+            catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
+            {
+                operationalLog.TryError("payment.recovery_failed", failure, new Dictionary<string, string>
+                {
+                    ["tenantId"] = tenantId.Value.ToString("D"),
+                    ["paymentId"] = paymentId.ToString("D")
+                });
+            }
+
+            await store.DeferAsync(tenantId, paymentId, cancellationToken);
+        }
+
         return results;
     }
 
@@ -104,7 +120,17 @@ public sealed class PaymentAttemptProcessor
         if (provider is null)
             return PaymentAttemptResult.NoEligibleAccount;
 
-        return await CallAndRecordAsync(snapshot.Payment, attempt, () => provider.Query(attempt.OperationKey, cancellationToken),
+        var payment = snapshot.Payment;
+        if (payment.State == PaymentState.Processing)
+            return await CallAndRecordAsync(payment, attempt, async () =>
+            {
+                var known = await provider.Query(attempt.OperationKey, cancellationToken);
+                return known.Status != ProviderStatus.Unknown
+                    ? known
+                    : await provider.Create(attempt.OperationKey, payment.Amount, cancellationToken);
+            }, "psp.recover", cancellationToken);
+
+        return await CallAndRecordAsync(payment, attempt, () => provider.Query(attempt.OperationKey, cancellationToken),
             "psp.query", cancellationToken);
     }
 

@@ -19,11 +19,121 @@ public sealed class PostgresAuditLogStore(DbContextOptions<PaymentsDbContext> op
         return result;
     }
 
+    public async Task<IReadOnlyList<AuditPosition>> AppendBatchAsync(IReadOnlyList<PendingAuditEvent> inputs,
+        CancellationToken token = default)
+    {
+        if (inputs.Count == 0)
+            return [];
+
+        await using var db = new PaymentsDbContext(options);
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        var logIds = inputs.Select(input => input.LogId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        foreach (var logId in logIds)
+            await LockAsync(db, logId, token);
+
+        var eventIds = inputs.Select(input => Guid.ParseExact(input.EventId, "N")).ToArray();
+        var stored = (await db.Database.SqlQuery<StoredEvent>($"""
+            SELECT event_id AS "EventId", log_id AS "LogId", tenant AS "Tenant", seq AS "Seq",
+                   leaf_index AS "LeafIndex", canonical_bytes AS "Bytes"
+            FROM audit_log_events WHERE event_id = ANY({eventIds})
+            """).ToListAsync(token)).ToDictionary(row => row.EventId);
+
+        var positions = new AuditPosition?[inputs.Count];
+        var fresh = new List<int>();
+        var firstFresh = new Dictionary<Guid, int>();
+        var repeated = new List<(int Index, int First)>();
+        for (var index = 0; index < inputs.Count; index++)
+        {
+            var input = inputs[index];
+            if (stored.TryGetValue(eventIds[index], out var row))
+            {
+                if (row.LogId != input.LogId || row.Tenant != input.Tenant
+                    || !row.Bytes.AsSpan().SequenceEqual(input.At(row.Seq).Encode()))
+                    throw new InvalidOperationException("Conflicting audit event.");
+                positions[index] = new(row.Seq, row.LeafIndex);
+            }
+            else if (firstFresh.TryGetValue(eventIds[index], out var first))
+                repeated.Add((index, first));
+            else
+            {
+                firstFresh[eventIds[index]] = index;
+                fresh.Add(index);
+            }
+        }
+
+        if (fresh.Count > 0)
+            await AppendFreshAsync(db, inputs, eventIds, fresh, positions, token);
+
+        foreach (var (index, first) in repeated)
+        {
+            if (!inputs[index].At(positions[first]!.Seq).Encode().AsSpan()
+                    .SequenceEqual(inputs[first].At(positions[first]!.Seq).Encode()))
+                throw new InvalidOperationException("Conflicting audit event.");
+            positions[index] = positions[first];
+        }
+
+        await transaction.CommitAsync(token);
+        return positions!;
+    }
+
+    private static async Task AppendFreshAsync(PaymentsDbContext db, IReadOnlyList<PendingAuditEvent> inputs,
+        Guid[] eventIds, List<int> fresh, AuditPosition?[] positions, CancellationToken token)
+    {
+        var tenants = fresh.GroupBy(index => (inputs[index].LogId, inputs[index].Tenant)).ToArray();
+        var tenantLogs = tenants.Select(group => group.Key.LogId).ToArray();
+        var tenantNames = tenants.Select(group => group.Key.Tenant).ToArray();
+        var tenantCounts = tenants.Select(group => (long)group.Count()).ToArray();
+        var lastSeqs = (await db.Database.SqlQuery<SequenceRow>($"""
+            INSERT INTO audit_tenant_sequence (log_id, tenant, last_seq)
+            SELECT g.log_id, g.tenant, g.n FROM unnest({tenantLogs}::text[], {tenantNames}::text[], {tenantCounts}::bigint[])
+                AS g(log_id, tenant, n)
+            ON CONFLICT (log_id, tenant) DO UPDATE SET last_seq = audit_tenant_sequence.last_seq + EXCLUDED.last_seq
+            RETURNING log_id AS "LogId", tenant AS "Tenant", last_seq AS "LastSeq"
+            """).ToListAsync(token)).ToDictionary(row => (row.LogId, row.Tenant), row => row.LastSeq);
+
+        var logs = fresh.Select(index => inputs[index].LogId).Distinct(StringComparer.Ordinal).ToArray();
+        var leafBases = (await db.Database.SqlQuery<LeafBase>($"""
+            SELECT l.log_id AS "LogId",
+                   (SELECT max(leaf_index) FROM audit_log_events WHERE log_id = l.log_id) + 1 AS "Next"
+            FROM unnest({logs}::text[]) AS l(log_id)
+            WHERE EXISTS (SELECT 1 FROM audit_log_events WHERE log_id = l.log_id)
+            """).ToListAsync(token)).ToDictionary(row => row.LogId, row => row.Next);
+
+        var nextSeq = tenants.ToDictionary(group => group.Key, group => lastSeqs[group.Key] - group.Count() + 1);
+        var nextLeaf = logs.ToDictionary(logId => logId, logId => leafBases.GetValueOrDefault(logId));
+        var rows = new FreshRows(fresh.Count);
+        for (var slot = 0; slot < fresh.Count; slot++)
+        {
+            var index = fresh[slot];
+            var input = inputs[index];
+            var seq = nextSeq[(input.LogId, input.Tenant)]++;
+            var leaf = nextLeaf[input.LogId]++;
+            var bytes = input.At(seq).Encode();
+            rows.Set(slot, input, seq, eventIds[index], bytes, AuditEvent.LeafHash(bytes), leaf);
+            positions[index] = new(seq, leaf);
+        }
+
+        var inserted = await db.Database.SqlQuery<Guid>($"""
+            INSERT INTO audit_log_events (log_id, tenant, seq, event_id, canonical_bytes, leaf_hash, leaf_index)
+            SELECT * FROM unnest({rows.Logs}::text[], {rows.Tenants}::text[], {rows.Seqs}::bigint[],
+                {rows.EventIds}::uuid[], {rows.Bytes}::bytea[], {rows.Hashes}::bytea[], {rows.Leaves}::int[])
+            ON CONFLICT (event_id) DO NOTHING RETURNING event_id AS "Value"
+            """).ToListAsync(token);
+        if (inserted.Count != fresh.Count)
+            throw new InvalidOperationException("Conflicting audit event.");
+    }
+
     internal static async Task<AuditPosition> AppendAsync(PaymentsDbContext db, PendingAuditEvent input,
         CancellationToken token)
     {
-        var id = Guid.ParseExact(input.EventId, "N");
         await LockAsync(db, input.LogId, token);
+        return await AppendLockedAsync(db, input, token);
+    }
+
+    private static async Task<AuditPosition> AppendLockedAsync(PaymentsDbContext db, PendingAuditEvent input,
+        CancellationToken token)
+    {
+        var id = Guid.ParseExact(input.EventId, "N");
         var existing = await db.Database.SqlQuery<Replay>($"""
             SELECT seq AS "Seq", leaf_index AS "LeafIndex", canonical_bytes AS "Bytes"
             FROM audit_log_events WHERE event_id = {id} AND log_id = {input.LogId} AND tenant = {input.Tenant}
@@ -155,6 +265,31 @@ public sealed class PostgresAuditLogStore(DbContextOptions<PaymentsDbContext> op
     }
 
     private sealed record Replay(long Seq, int LeafIndex, byte[] Bytes);
+    private sealed record StoredEvent(Guid EventId, string LogId, string Tenant, long Seq, int LeafIndex, byte[] Bytes);
+    private sealed record SequenceRow(string LogId, string Tenant, long LastSeq);
+    private sealed record LeafBase(string LogId, int Next);
+
+    private sealed class FreshRows(int count)
+    {
+        public string[] Logs { get; } = new string[count];
+        public string[] Tenants { get; } = new string[count];
+        public long[] Seqs { get; } = new long[count];
+        public Guid[] EventIds { get; } = new Guid[count];
+        public byte[][] Bytes { get; } = new byte[count][];
+        public byte[][] Hashes { get; } = new byte[count][];
+        public int[] Leaves { get; } = new int[count];
+
+        public void Set(int slot, PendingAuditEvent input, long seq, Guid eventId, byte[] bytes, byte[] hash, int leaf)
+        {
+            Logs[slot] = input.LogId;
+            Tenants[slot] = input.Tenant;
+            Seqs[slot] = seq;
+            EventIds[slot] = eventId;
+            Bytes[slot] = bytes;
+            Hashes[slot] = hash;
+            Leaves[slot] = leaf;
+        }
+    }
     private sealed record CheckpointRow(int Size, byte[] Root, DateTimeOffset Time, int Version,
         string Algorithm, string KeyId, byte[] Signature, byte[]? Proof);
 }

@@ -9,6 +9,7 @@ using Triway.Pay.Modules.Connect.LocalPsp;
 using Triway.Pay.Modules.Identity.Domain;
 using Triway.Pay.Modules.Payments.Application;
 using Triway.Pay.Modules.Reconciliation.Application;
+using Triway.Pay.SharedKernel;
 
 namespace Triway.Pay.Host;
 
@@ -17,7 +18,7 @@ internal sealed class DevelopmentAccounts(Func<TenantId, IPaymentProvider> creat
 {
     private readonly ConcurrentDictionary<TenantId, ProviderRegistry> accounts = new();
 
-    public static void Register(IServiceCollection services, IConfiguration config)
+    public static void Register(IServiceCollection services, IConfiguration config, bool isDispatchEnabled = true)
     {
         switch (config["Psp:Provider"] ?? "Fake")
         {
@@ -47,8 +48,13 @@ internal sealed class DevelopmentAccounts(Func<TenantId, IPaymentProvider> creat
                     var client = sp.GetRequiredKeyedService<HttpClient>("LocalPsp");
                     return new DevelopmentAccounts(id => new LocalPspPaymentProvider(client, token!, StableAccountId(id)));
                 });
-                if (config.GetValue<bool>("App:LocalDev"))
-                    services.AddHostedService<LocalPaymentDispatch>();
+                if (isDispatchEnabled && config.GetValue<bool>("App:LocalDev"))
+                    services.AddHostedService(sp => new LocalPaymentDispatch(
+                        sp.GetRequiredService<ITenantDirectory>(), sp.GetRequiredService<IPaymentLister>(),
+                        sp.GetRequiredService<PaymentAttemptProcessor>(), sp.GetRequiredService<TimeProvider>(),
+                        sp.GetRequiredService<IOperationalLog>(),
+                        HostComposition.Settings(config, "PaymentDispatch", defaultIntervalSeconds: 3, maxBatchSize: 100),
+                        HostComposition.Positive(config, "PaymentDispatch:MaxParallelism", 1, 64)));
                 break;
             default:
                 throw new HostConfigurationException("Psp:Provider deve ser Fake ou LocalPsp.");
@@ -84,7 +90,7 @@ internal sealed class DevelopmentAccounts(Func<TenantId, IPaymentProvider> creat
         }
     }
 
-    private static Guid StableAccountId(TenantId tenant) =>
+    internal static Guid StableAccountId(TenantId tenant) =>
         new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes($"localpsp:{tenant.Value:N}"))[..16]);
 
     private ProviderRegistry Registry(TenantId tenantId) => accounts.GetOrAdd(tenantId, id =>

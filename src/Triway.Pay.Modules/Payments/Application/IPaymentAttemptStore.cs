@@ -22,7 +22,10 @@ public interface IPaymentAttemptStore
     Task<bool> TryRecordOutcomeAsync(TenantId tenantId, Guid paymentId, PaymentAttempt attempt,
         PaymentTransition transition, CancellationToken cancellationToken);
 
-    /// <summary>Lists open attempts created by the cutoff, oldest first with a stable tie-breaker.</summary>
+    /// <summary>Lists open attempts last touched by the cutoff, least recently touched first with a stable tie-breaker.</summary>
     Task<IReadOnlyList<Guid>> ListStuckPaymentIdsAsync(TenantId tenantId, DateTimeOffset cutoffUtc, int limit,
         CancellationToken cancellationToken);
+
+    /// <summary>Moves an open attempt to the back of the recovery queue without changing its state.</summary>
+    Task DeferAsync(TenantId tenantId, Guid paymentId, CancellationToken cancellationToken);
 }

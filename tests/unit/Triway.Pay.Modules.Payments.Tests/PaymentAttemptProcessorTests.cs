@@ -296,6 +296,45 @@ public sealed class PaymentAttemptProcessorTests
         Assert.Null(store.Attempt);
     }
 
+    [Fact]
+    public async Task Stuck_processing_replays_the_create_with_the_same_key_and_settles_the_payment()
+    {
+        var (tenant, id, store, provider, _) = Setup(_ => new(ProviderStatus.Captured, new ProviderReference("order")));
+        var crashing = new MemoryStore(tenant, id, 1200, () => throw new TimeoutException());
+        var accounts = new ProviderRegistry([(new ProviderAccount(tenant, Guid.NewGuid(), "fake", "test-reference",
+            [ProviderCapability.Pix]), provider)]);
+        var recovering = new PaymentAttemptProcessor(crashing, accounts, TimeProvider.System, TimeSpan.FromMinutes(1));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => recovering.ProcessAsync(tenant, id));
+        Assert.Equal(PaymentState.Processing, crashing.State);
+        Assert.Equal(0, provider.Submissions);
+
+        var results = await recovering.RecoverStuckAttemptsAsync(tenant);
+
+        Assert.Equal(PaymentAttemptResult.Processed, results[id]);
+        Assert.Equal(PaymentState.Captured, crashing.State);
+        Assert.Equal(1, provider.Submissions);
+    }
+
+    [Theory]
+    [InlineData(ProviderStatus.Expired, PaymentState.Expired)]
+    [InlineData(ProviderStatus.Cancelled, PaymentState.Cancelled)]
+    public async Task Stuck_processing_closes_when_the_provider_reports_expiry_or_cancellation(ProviderStatus reported,
+        PaymentState expected)
+    {
+        var (tenant, id, _, provider, _) = Setup(_ => new(reported, new ProviderReference("order")));
+        var crashing = new MemoryStore(tenant, id, 1200, () => throw new TimeoutException());
+        var accounts = new ProviderRegistry([(new ProviderAccount(tenant, Guid.NewGuid(), "fake", "test-reference",
+            [ProviderCapability.Pix]), provider)]);
+        var recovering = new PaymentAttemptProcessor(crashing, accounts, TimeProvider.System, TimeSpan.FromMinutes(1));
+        await Assert.ThrowsAsync<TimeoutException>(() => recovering.ProcessAsync(tenant, id));
+
+        var results = await recovering.RecoverStuckAttemptsAsync(tenant);
+
+        Assert.Equal(PaymentAttemptResult.Processed, results[id]);
+        Assert.Equal(expected, crashing.State);
+    }
+
     private static (TenantId Tenant, Guid Id, MemoryStore Store, ScriptedProvider Provider,
         PaymentAttemptProcessor Processor) Setup(Func<CancellationToken, ProviderResult> submit)
     {
@@ -382,8 +421,11 @@ public sealed class PaymentAttemptProcessorTests
             return Apply(tenantId, id, transition);
         }
 
+        public Task DeferAsync(TenantId tenantId, Guid paymentId, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task<IReadOnlyList<Guid>> ListStuckPaymentIdsAsync(TenantId tenantId, DateTimeOffset cutoffUtc, int limit,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>(State == PaymentState.Processing ? [paymentId] : []);
 
         private Task<bool> Apply(TenantId tenantId, Guid id, PaymentTransition transition)
         {

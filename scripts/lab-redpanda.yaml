@@ -1,0 +1,15 @@
+redpanda:
+  data_directory: /var/lib/redpanda/data
+  seed_servers: []
+  developer_mode: false
+  write_caching_default: false
+  auto_create_topics_enabled: false
+  rpc_server: { address: 127.0.0.1, port: 33145 }
+  advertised_rpc_api: { address: 127.0.0.1, port: 33145 }
+  admin: { address: 127.0.0.1, port: 9644 }
+  kafka_api:
+    - { name: internal, address: 0.0.0.0, port: 9092 }
+    - { name: external, address: 0.0.0.0, port: 19092 }
+  advertised_kafka_api:
+    - { name: internal, address: redpanda, port: 9092 }
+    - { name: external, address: 127.0.0.1, port: 19092 }

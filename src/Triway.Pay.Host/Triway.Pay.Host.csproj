@@ -5,13 +5,22 @@
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="QRCoder" Version="[1.8.0]" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="[1.22.0]" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="[1.22.0]" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="[1.21.0]" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Triway.Pay.Modules/Connect.LocalPsp/Triway.Pay.Modules.Connect.LocalPsp.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Connect.HttpPsp/Triway.Pay.Modules.Connect.HttpPsp.csproj" />
     <ProjectReference Include="../Triway.Pay.Modules/Reconciliation/Triway.Pay.Modules.Reconciliation.csproj" />
     <ProjectReference Include="../Triway.Pay.Modules/Audit/Triway.Pay.Modules.Audit.csproj" />
     <ProjectReference Include="../Triway.Pay.App/Triway.Pay.App.csproj" />
     <ProjectReference Include="../Triway.Pay.Api/Triway.Pay.Api.csproj" />
     <ProjectReference Include="../Triway.Pay.Modules/Identity.LocalDev/Triway.Pay.Modules.Identity.LocalDev.csproj" />
     <ProjectReference Include="../Triway.Pay.Modules/Payments.Persistence/Triway.Pay.Modules.Payments.Persistence.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Payments.Ingest.Nats/Triway.Pay.Modules.Payments.Ingest.Nats.csproj" />
+    <ProjectReference Include="../Triway.Pay.Modules/Payments.Ingest.Kafka/Triway.Pay.Modules.Payments.Ingest.Kafka.csproj" />
     <ProjectReference Include="../Triway.Pay.Modules/Webhooks/Triway.Pay.Modules.Webhooks.csproj" />
     <ProjectReference Include="../Triway.Pay.Modules/Webhooks.Http/Triway.Pay.Modules.Webhooks.Http.csproj" />
     <ProjectReference Include="../Triway.Pay.Modules/Webhooks.Vault/Triway.Pay.Modules.Webhooks.Vault.csproj" />

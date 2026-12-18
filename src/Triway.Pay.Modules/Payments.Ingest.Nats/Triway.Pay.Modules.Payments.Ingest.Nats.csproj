@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Payments\Triway.Pay.Modules.Payments.csproj" />
+    <ProjectReference Include="..\..\Triway.Pay.SharedKernel\Triway.Pay.SharedKernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Triway.Pay.Modules.Payments.Ingest.Nats.Tests" />
+    <PackageReference Include="NATS.Net" Version="3.4.1" />
+  </ItemGroup>
+
+</Project>

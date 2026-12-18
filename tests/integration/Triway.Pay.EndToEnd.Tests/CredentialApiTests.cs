@@ -36,9 +36,11 @@ public sealed class CredentialApiTests(PostgresFixture postgres) : IClassFixture
             """);
     }
 
-    private async Task Start(int? limit = null)
+    private async Task Start(int? limit = null, int? cacheSeconds = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        if (cacheSeconds is { } fresh)
+            builder.Configuration["Credentials:CacheSeconds"] = fresh.ToString();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(_logs);
@@ -271,6 +273,24 @@ public sealed class CredentialApiTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(HttpStatusCode.Conflict, (await Send(token, $"{Path}/{id}/rotate")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(token, $"{Path}/{id}/revoke")).StatusCode);
         Assert.Equal(callerId, await Actor(id, "ApiClientRevoked"));
+    }
+
+    [Fact]
+    public async Task RevokeAndRotateDropTheCachedCredentialOnThisInstance()
+    {
+        await Start(cacheSeconds: 30);
+        var (_, token) = await Caller(_tenant);
+        var (revokedId, revokedToken) = await Caller(_tenant, Scopes.CredentialsManage);
+        var (rotatedId, rotatedToken) = await Caller(_tenant, Scopes.CredentialsManage);
+        Assert.Equal(HttpStatusCode.NotFound, await Probe(revokedToken));
+        Assert.Equal(HttpStatusCode.NotFound, await Probe(rotatedToken));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(token, $"{Path}/{revokedId}/revoke")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(token, $"{Path}/{rotatedId}/rotate", "{\"graceHours\":0}")).StatusCode);
+        _clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(revokedToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Probe(rotatedToken));
     }
 
     [Fact]

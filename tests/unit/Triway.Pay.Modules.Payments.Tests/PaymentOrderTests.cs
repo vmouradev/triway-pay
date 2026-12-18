@@ -43,7 +43,8 @@ public class PaymentOrderTests
         {
             (PaymentState.Created, [], [PaymentState.Processing]),
             (PaymentState.Processing, [PaymentState.Processing],
-                [PaymentState.Pending, PaymentState.Authorized, PaymentState.Captured, PaymentState.Declined, PaymentState.Unknown]),
+                [PaymentState.Pending, PaymentState.Authorized, PaymentState.Captured, PaymentState.Declined, PaymentState.Unknown,
+                    PaymentState.Expired, PaymentState.Cancelled]),
             (PaymentState.Pending, [PaymentState.Processing, PaymentState.Pending],
                 [PaymentState.Captured, PaymentState.Declined, PaymentState.Unknown, PaymentState.Expired]),
             (PaymentState.Authorized, [PaymentState.Processing, PaymentState.Authorized],
@@ -52,7 +53,7 @@ public class PaymentOrderTests
                 [PaymentState.PartiallyRefunded, PaymentState.Refunded]),
             (PaymentState.Declined, [PaymentState.Processing, PaymentState.Declined], []),
             (PaymentState.Unknown, [PaymentState.Processing, PaymentState.Unknown],
-                [PaymentState.Captured, PaymentState.Declined, PaymentState.Pending]),
+                [PaymentState.Captured, PaymentState.Declined, PaymentState.Pending, PaymentState.Expired, PaymentState.Cancelled]),
             (PaymentState.Expired, [PaymentState.Processing, PaymentState.Pending, PaymentState.Expired], []),
             (PaymentState.Cancelled, [PaymentState.Processing, PaymentState.Authorized, PaymentState.Cancelled], []),
             (PaymentState.PartiallyRefunded, [PaymentState.Processing, PaymentState.Captured, PaymentState.PartiallyRefunded],

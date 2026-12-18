@@ -7,9 +7,11 @@ using Triway.Pay.Host;
 using Triway.Pay.Modules.Connect.Contracts;
 using Triway.Pay.Modules.Connect.Domain;
 using Triway.Pay.Modules.Connect.Fake;
+using Triway.Pay.Modules.Connect.HttpPsp;
 using Triway.Pay.Modules.Connect.LocalPsp;
 using Triway.Pay.Modules.Identity.Domain;
 using Triway.Pay.Modules.Payments.Application;
+using Triway.Pay.Modules.Reconciliation.Application;
 
 namespace Triway.Pay.EndToEnd.Tests;
 
@@ -25,6 +27,60 @@ public sealed class LocalPspCompositionTests
         builder.Configuration["Psp:LocalPsp:BaseUrl"] = "http://localhost:5081";
         builder.Configuration["Psp:LocalPsp:Token"] = Guid.NewGuid().ToString("N");
         return builder;
+    }
+
+    private static WebApplicationBuilder HttpBuilder(Guid tenant, string environment = "Development")
+    {
+        var builder = Builder(null, environment);
+        builder.Configuration["Psp:Mode"] = "Http";
+        builder.Configuration["Psp:Http:TenantId"] = tenant.ToString();
+        builder.Configuration["Psp:Http:BaseAddress"] = "https://sandbox.invalid/";
+        builder.Configuration["Psp:Http:Token"] = Guid.NewGuid().ToString("N");
+        builder.Configuration["Psp:Http:StatusMap:paid"] = "Captured";
+        return builder;
+    }
+
+    [Fact]
+    public async Task Http_mode_resolves_only_its_tenant_and_preserves_the_original_account()
+    {
+        var tenant = new TenantId(Guid.NewGuid());
+        await using var app = HostComposition.Build(HttpBuilder(tenant.Value));
+        var resolver = app.Services.GetRequiredService<IPaymentAccountResolver>();
+        var account = Assert.IsType<ResolvedPaymentAccount>(resolver.Resolve(tenant, ProviderCapability.Pix));
+        Assert.IsType<HttpPspPaymentProvider>(account.Provider);
+        var directory = app.Services.GetRequiredService<IProviderAccountDirectory>();
+        Assert.Equal(account.AccountId, Assert.Single(directory.AccountsFor(tenant.Value, "httppsp")));
+        Assert.Empty(directory.AccountsFor(tenant.Value, "localpsp"));
+        Assert.Empty(directory.AccountsFor(Guid.NewGuid(), "httppsp"));
+        Assert.Same(account.Provider, resolver.ResolveExisting(tenant, account.AccountId, ProviderCapability.Refund));
+        var other = new TenantId(Guid.NewGuid());
+        Assert.Null(resolver.Resolve(other, ProviderCapability.Pix));
+        Assert.Null(resolver.ResolveExisting(other, account.AccountId, ProviderCapability.Pix));
+        await using var restarted = HostComposition.Build(HttpBuilder(tenant.Value));
+        Assert.NotNull(restarted.Services.GetRequiredService<IPaymentAccountResolver>()
+            .ResolveExisting(tenant, account.AccountId, ProviderCapability.Pix));
+    }
+
+    [Theory]
+    [InlineData("Psp:Http:Token", "")]
+    [InlineData("Psp:Http:TenantId", "")]
+    [InlineData("Psp:Http:StatusMap:paid", "1")]
+    [InlineData("Psp:Http:TimeoutSeconds", "0")]
+    [InlineData("Psp:Provider", "LocalPsp")]
+    public void Http_mode_rejects_invalid_settings_without_exposing_credentials(string key, string value)
+    {
+        var builder = HttpBuilder(Guid.NewGuid());
+        var token = builder.Configuration["Psp:Http:Token"]!;
+        builder.Configuration[key] = value;
+        var error = Assert.Throws<HostConfigurationException>(() => HostComposition.Build(builder));
+        Assert.DoesNotContain(token, error.ToString());
+        Assert.Contains("Psp:Http", error.Message);
+    }
+
+    [Fact]
+    public void Http_mode_remains_development_only()
+    {
+        Assert.Throws<HostConfigurationException>(() => HostComposition.Build(HttpBuilder(Guid.NewGuid(), "Production")));
     }
 
     [Fact]

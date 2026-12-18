@@ -31,6 +31,7 @@ public sealed class ModuleDependencyTests
     private const string WebhooksHttp = "Triway.Pay.Modules.Webhooks.Http";
     private const string WebhooksVault = "Triway.Pay.Modules.Webhooks.Vault";
     private const string LocalDev = "Triway.Pay.Modules.Identity.LocalDev";
+    private const string HttpPsp = "Triway.Pay.Modules.Connect.HttpPsp";
     private const string LocalPsp = "Triway.Pay.Modules.Connect.LocalPsp";
     private const string AiOpenAi = "Triway.Pay.Modules.Ai.OpenAi";
 
@@ -56,7 +57,7 @@ public sealed class ModuleDependencyTests
 
     private static readonly string[] TechnologyPrefixes =
     [
-        "Microsoft.EntityFrameworkCore", "Npgsql", "Microsoft.AspNetCore", "RabbitMQ", "Testcontainers",
+        "Microsoft.EntityFrameworkCore", "Npgsql", "Microsoft.AspNetCore", "RabbitMQ", "NATS", "Testcontainers",
         "System.Data.Common.", "System.Data.SqlClient", "Microsoft.Data.SqlClient", "Microsoft.Data.Sqlite",
         "System.Data.SQLite", "MySql", "Oracle.ManagedDataAccess", "Oracle.DataAccess"
     ];
@@ -214,6 +215,7 @@ public sealed class ModuleDependencyTests
 
     [Theory]
     [InlineData(LocalPsp)]
+    [InlineData(HttpPsp)]
     [InlineData(WebhooksHttp)]
     [InlineData(WebhooksVault)]
     public void HttpAndVaultAdaptersDependOnlyOnTheirCoreAndSharedKernelAndAreReservedForHost(string adapter)
@@ -222,7 +224,7 @@ public sealed class ModuleDependencyTests
         Assert.Equal("Microsoft.NET.Sdk", (string?)project.Root?.Attribute("Sdk"));
         Assert.DoesNotContain(project.Descendants(), element => element.Name.LocalName is
             "PackageReference" or "Reference" or "FrameworkReference");
-        var core = adapter == LocalPsp ? Name(Connect) : Name(Webhooks);
+        var core = adapter is LocalPsp or HttpPsp ? Name(Connect) : Name(Webhooks);
         Assert.Contains(core, ProjectNames(project));
         Assert.All(ProjectNames(project), name => Assert.Contains(name, new[] { core, Name(SharedKernel) }));
 
@@ -424,9 +426,18 @@ public sealed class ModuleDependencyTests
         const string persistence = "Triway.Pay.Modules.Payments.Persistence";
         var project = ReadProject(host);
         Assert.Equal("Microsoft.NET.Sdk.Web", (string?)project.Root?.Attribute("Sdk"));
-        Assert.Empty(project.Descendants("PackageReference"));
+        Assert.Equal(new[]
+        {
+            ("OpenTelemetry.Exporter.OpenTelemetryProtocol", "[1.22.0]"),
+            ("OpenTelemetry.Extensions.Hosting", "[1.22.0]"),
+            ("OpenTelemetry.Instrumentation.AspNetCore", "[1.21.0]"),
+            ("QRCoder", "[1.8.0]")
+        }, project.Descendants("PackageReference")
+            .Select(p => (p.Attribute("Include")!.Value, p.Attribute("Version")!.Value)).Order());
         var allowed = References.Keys.Except([Name(Vaep), Name(Compiler), Name(Risk)]).Append(Name(Api)).Append(persistence)
-            .Append(WebhooksHttp).Append(WebhooksVault).Append(LocalPsp).Append(AiOpenAi).Append(LocalDev).Append(App).ToArray();
+            .Append(WebhooksHttp).Append(WebhooksVault).Append(LocalPsp).Append(HttpPsp).Append(AiOpenAi).Append(LocalDev).Append(App)
+            .Append("Triway.Pay.Modules.Payments.Ingest.Nats")
+            .Append("Triway.Pay.Modules.Payments.Ingest.Kafka").ToArray();
         var dependencies = ProjectNames(project).ToArray();
         Assert.Contains(Name(Api), dependencies);
         Assert.Contains(persistence, dependencies);
@@ -434,11 +445,18 @@ public sealed class ModuleDependencyTests
         Assert.Contains(WebhooksHttp, dependencies);
         Assert.Contains(LocalDev, dependencies);
         Assert.Contains(LocalPsp, dependencies);
+        Assert.Contains(HttpPsp, dependencies);
         Assert.All(dependencies, name => Assert.Contains(name, allowed));
 
         var root = FindSolutionDirectory().FullName;
         foreach (var path in Directory.EnumerateFiles(root, "*.csproj", SearchOption.AllDirectories))
-            Assert.DoesNotContain(host, ProjectNames(XDocument.Load(path)), StringComparer.OrdinalIgnoreCase);
+        {
+            var other = XDocument.Load(path);
+            Assert.DoesNotContain(host, ProjectNames(other), StringComparer.OrdinalIgnoreCase);
+            if (Path.GetFileNameWithoutExtension(path) != host)
+                Assert.DoesNotContain(other.Descendants("PackageReference"), p =>
+                    p.Attribute("Include")?.Value.StartsWith("OpenTelemetry", StringComparison.OrdinalIgnoreCase) == true);
+        }
     }
 
     private static IEnumerable<string> ProjectNames(XDocument document) =>

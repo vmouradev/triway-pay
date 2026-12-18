@@ -1,0 +1,76 @@
+name: triway-r3-test
+
+x-broker: &broker
+  profiles: ["journal-kafka-r3"]
+  image: redpandadata/redpanda:v26.3.2@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd
+  user: redpanda
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+  init: true
+  pids_limit: 256
+  mem_limit: 1280m
+  cpus: 1.0
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "2" }
+  labels:
+    triway.r3.run: "${TRIWAY_R3_RUN:-manual}"
+  entrypoint: ["/usr/bin/redpanda"]
+  command:
+    - --redpanda-cfg=/etc/redpanda/redpanda.yaml
+    - --overprovisioned
+    - --smp=1
+    - --memory=1G
+    - --reserve-memory=0M
+    - --unsafe-bypass-fsync=false
+  healthcheck:
+    test: ["CMD", "rpk", "cluster", "health", "-X", "admin.hosts=127.0.0.1:9644", "--exit-when-healthy"]
+    interval: 3s
+    timeout: 5s
+    retries: 30
+
+services:
+  rp0:
+    <<: *broker
+    networks:
+      journal-r3: { aliases: [seed0] }
+      client-r3: {}
+    ports: ["127.0.0.1:29092:9093"]
+    volumes:
+      - ./scripts/lab-rp0.yaml:/etc/redpanda/redpanda.yaml:ro
+      - /var/lib/redpanda/data
+
+  rp1:
+    <<: *broker
+    networks:
+      journal-r3: { aliases: [seed1] }
+      client-r3: {}
+    ports: ["127.0.0.1:29093:9093"]
+    volumes:
+      - ./scripts/lab-rp1.yaml:/etc/redpanda/redpanda.yaml:ro
+      - /var/lib/redpanda/data
+
+  rp2:
+    <<: *broker
+    networks:
+      journal-r3: { aliases: [seed2] }
+      client-r3: {}
+    ports: ["127.0.0.1:29094:9093"]
+    volumes:
+      - ./scripts/lab-rp2.yaml:/etc/redpanda/redpanda.yaml:ro
+      - /var/lib/redpanda/data
+
+networks:
+  client-r3:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.enable_icc: "false"
+    labels:
+      triway.r3.run: "${TRIWAY_R3_RUN:-manual}"
+  journal-r3:
+    internal: true
+    labels:
+      triway.r3.run: "${TRIWAY_R3_RUN:-manual}"
